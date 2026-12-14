@@ -1,0 +1,40 @@
+@import "tailwindcss" source(none);
+
+/*
+ * Scan only project templates and scripts (never .venv, node_modules or the admin).
+ * Paths are relative to this file: theme/static_src/src/.
+ */
+@source "../../../templates";
+@source "../../../*/templates";
+@source "../../../static/js";
+@source "../../../*/static/*/js";
+
+/* Dark mode follows the `.dark` class set on <html> by static/js/theme-init.js. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans",
+    "Liberation Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, Cambria,
+    "Times New Roman", serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Brand accent, used for links, focus rings and active navigation. */
+  --color-beacon-50: oklch(0.97 0.02 75);
+  --color-beacon-100: oklch(0.94 0.05 75);
+  --color-beacon-300: oklch(0.85 0.12 72);
+  --color-beacon-500: oklch(0.72 0.16 65);
+  --color-beacon-600: oklch(0.64 0.16 58);
+  --color-beacon-700: oklch(0.54 0.14 52);
+  --color-beacon-900: oklch(0.35 0.08 45);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+}

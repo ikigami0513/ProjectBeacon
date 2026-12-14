@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from django.urls import reverse_lazy
+
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 
@@ -30,6 +32,9 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "tailwind",
+    # Presentation only (Tailwind sources), outside the business dependency graph.
+    "theme",
     # Project apps, in dependency order (see CLAUDE.md).
     "accounts",
 ]
@@ -83,6 +88,8 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# Project-wide assets: vendored libraries (static/vendor/, see VERSIONS.md) and shared scripts.
+STATICFILES_DIRS = [BASE_DIR / "static"]
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
@@ -93,3 +100,29 @@ STORAGES = {
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# django-tailwind (D-003): Tailwind v4 sources live in theme/static_src/.
+TAILWIND_APP_NAME = "theme"
+
+UNFOLD = {
+    "SITE_TITLE": "ProjectBeacon",
+    "SITE_HEADER": "ProjectBeacon",
+    "SITE_URL": "/",
+    "SIDEBAR": {
+        "show_search": True,
+        # Registered models stay listed until every section gets its own menu entry.
+        "show_all_applications": True,
+        "navigation": [
+            {
+                "title": "Navigation",
+                "items": [
+                    {
+                        "title": "Tableau de bord",
+                        "icon": "dashboard",
+                        "link": reverse_lazy("admin:index"),
+                    },
+                ],
+            },
+        ],
+    },
+}

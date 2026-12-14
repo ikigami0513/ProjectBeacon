@@ -1,0 +1,26 @@
+{% load static tailwind_tags %}<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}ProjectBeacon{% endblock %}</title>
+    <script src="{% static 'js/theme-init.js' %}"></script>
+    {% tailwind_css %}
+    <script src="{% static 'vendor/htmx/2.0.11/htmx.min.js' %}" defer></script>
+    <script src="{% static 'js/theme-toggle.js' %}" defer></script>
+    {% block map_assets %}{% endblock %}
+    {% block extra_head %}{% endblock %}
+  </head>
+  <body class="min-h-screen bg-stone-50 font-sans text-stone-900 antialiased dark:bg-stone-950 dark:text-stone-100"
+        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+    <a href="#contenu"
+       class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:rounded focus:bg-beacon-500 focus:px-3 focus:py-2 focus:text-stone-950">
+      Aller au contenu
+    </a>
+    {% include "includes/navbar.html" %}
+    <main id="contenu" class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      {% block content %}{% endblock %}
+    </main>
+    {% block extra_js %}{% endblock %}
+  </body>
+</html>

@@ -130,6 +130,33 @@ environnement de développement aussi proche que possible de la production.
   casse jamais `ruff format --check`.
 - La fixture autouse `_isolated_media_root` redirige `MEDIA_ROOT` vers `tmp_path` dans tous les tests.
 
+## D-011 — Fondations front : vendor, thème, CSP (2026-12-14)
+
+**Contexte.** Ticket 001.
+
+**Décision.**
+- **Fichiers vendor** : copiés depuis le tarball npm officiel après vérification de l'intégrité
+  `sha512` publiée par le registre, rangés dans `static/vendor/<lib>/<version>/`, listés avec leur
+  SHA-256 dans `static/vendor/VERSIONS.md`. Un test échoue si un fichier manque, diffère ou n'est
+  pas déclaré. Mise à jour : uniquement en session interactive.
+- Versions : **htmx 2.0.11** (la 4.x n'est qu'en `next`), **Leaflet 1.9.4** (la 2.0 est en bêta ;
+  `leaflet-draw` est abandonné, `leaflet-geoman-free` est le candidat pour le ticket 067).
+  Leaflet n'est chargé que par les pages qui incluent `includes/leaflet_assets.html` dans le bloc
+  `map_assets`.
+- **Aucun JavaScript inline** dans les gabarits (testé) : le thème passe par `static/js/theme-init.js`
+  (chargé de façon bloquante, sans flash) et `theme-toggle.js` ; le jeton CSRF de htmx passe par
+  l'attribut `hx-headers` de `<body>`. Une CSP stricte reste donc possible au ticket 090.
+- **Thème** : mode sombre par classe `.dark` sur `<html>` (`@custom-variant dark`), préférence
+  système par défaut, choix mémorisé dans `localStorage` (`beacon-theme`). Pile de polices système,
+  aucune police téléchargée.
+- **Tailwind** : app `theme` écrite à la main d'après le modèle v4 de `django-tailwind` 4.6 (pas de
+  `cookiecutter`), sans `postcss-nested` / `postcss-simple-vars` (inutiles en v4). Sources
+  explicites (`templates/`, `*/templates/`, `static/js/`, `*/static/*/js/`) avec `source(none)` :
+  ni `.venv` ni `node_modules` ne sont scannés. `package-lock.json` est suivi par git.
+- `django-browser-reload` : dépendance du groupe **dev**, activé uniquement dans `config/settings/dev.py`.
+- **Lien « Admin » provisoire** : affiché si `user.is_staff`, jusqu'à ce que le ticket 010 le
+  remplace par le service de visibilité.
+
 ## À trancher plus tard
 - **Service des médias en production** (ticket 090) : WhiteNoise ne sert pas `media/`. Options : vue
   Django protégée par authentification, ou conteneur Caddy dans `docker-compose.yml`.
