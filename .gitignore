@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Django runtime data
+db.sqlite3
+db.sqlite3-wal
+db.sqlite3-shm
+*.sqlite3-journal
+media/
+staticfiles/
+backups/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Node / Tailwind (django-tailwind, app `theme`)
+node_modules/
+theme/static/css/dist/
+
+# Ticket workflow local state (run_queue.py)
+tasks/queue/
+tasks/drafts/
+tasks/done/
+tasks/failed/
+tasks/logs/
+.claude/worktrees/
+.claude/settings.local.json
+.claude_next_ticket_draft.md
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
