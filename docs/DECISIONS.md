@@ -157,6 +157,27 @@ environnement de développement aussi proche que possible de la production.
 - **Lien « Admin » provisoire** : affiché si `user.is_staff`, jusqu'à ce que le ticket 010 le
   remplace par le service de visibilité.
 
+## D-012 — Connexion obligatoire sur toute l'application (2026-12-14)
+
+**Contexte.** `SPEC.md` §4.2 décrit les rôles Auteur et Lecteur mais ne dit rien des visiteurs
+anonymes. L'univers est privé.
+
+**Décision.**
+- **Aucune donnée n'est accessible sans authentification.** `django.contrib.auth.middleware.LoginRequiredMiddleware`
+  (Django ≥ 5.1) est actif dans tous les environnements ; seules les vues marquées
+  `@login_not_required` y échappent : la page de connexion du site, celle de l'admin, et en dev
+  `django-browser-reload`. Les fichiers statiques (WhiteNoise) restent publics ; les **médias**
+  ne doivent jamais l'être (à respecter au ticket 090).
+- Toute nouvelle vue est protégée par défaut ; l'usage de `@login_not_required` est interdit hors
+  des vues ci-dessus, sauf décision consignée ici.
+- `accounts/services/visibility.py` traite tout de même un anonyme comme `READER` (mode le plus
+  restrictif), par défense en profondeur.
+- La connexion/déconnexion minimale arrive donc au ticket 010 (avec le middleware) ; le ticket 011
+  garde la finition de l'interface.
+
+**Conséquences.** Chaque ticket qui ajoute une vue teste qu'un anonyme est redirigé vers la page de
+connexion. Le test de rendu de `/` pour un anonyme (ticket 001) devient un test de redirection.
+
 ## À trancher plus tard
 - **Service des médias en production** (ticket 090) : WhiteNoise ne sert pas `media/`. Options : vue
   Django protégée par authentification, ou conteneur Caddy dans `docker-compose.yml`.

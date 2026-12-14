@@ -22,8 +22,8 @@ Découpage de `SPEC.md` en tickets atomiques, ordonnés selon le graphe de dépe
 
 ## Phase 1 — `accounts`
 
-- [ ] **010** `accounts-visibility` — **A** — `accounts/services/visibility.py` (Auteur / Lecteur / Aperçu Lecteur), bascule en session, context processor, mixins/décorateurs `author_required`, Lecteur exclu de `/admin/`.
-- [ ] **011** `accounts-auth-ui` — **A** — connexion/déconnexion en français, bouton « Aperçu Lecteur », `UserAdmin` Unfold avec `role`.
+- [ ] **010** `accounts-visibility` — **A** — connexion obligatoire partout (`LoginRequiredMiddleware`, D-012) avec connexion/déconnexion minimales, `accounts/services/visibility.py` (Auteur / Lecteur / Aperçu Lecteur), bascule en session, context processor, mixins/décorateurs `author_required`, Lecteur exclu de `/admin/`.
+- [ ] **011** `accounts-auth-ui` — **A** — finition de l'interface de connexion/déconnexion (mise en page Tailwind, messages), menu utilisateur et bouton « Aperçu Lecteur » dans la barre, `UserAdmin` Unfold avec `role`.
 
 ## Phase 2 — `documents`
 
