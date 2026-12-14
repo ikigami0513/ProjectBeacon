@@ -39,18 +39,35 @@ def asset_urls(html: str) -> list[str]:
 
 
 @pytest.fixture
-def home_html(client):
-    response = client.get(reverse("home"))
+def home_html(author_client):
+    response = author_client.get(reverse("home"))
     assert response.status_code == 200
     return response.content.decode()
 
 
-@pytest.mark.parametrize("client_fixture", ["client", "author_client", "reader_client"])
-def test_home_renders_for_everyone(request, client_fixture):
+@pytest.mark.parametrize("client_fixture", ["author_client", "reader_client"])
+def test_home_renders_for_authenticated_users(request, client_fixture):
     response = request.getfixturevalue(client_fixture).get(reverse("home"))
 
     assert response.status_code == 200
     assert '<html lang="fr">' in response.content.decode()
+
+
+def test_home_redirects_anonymous_to_login(client):
+    """D-012: no page is visible without authentication."""
+    response = client.get(reverse("home"))
+
+    assert response.status_code == 302
+    assert response["Location"] == f"{reverse('accounts:login')}?next=/"
+
+
+def test_logout_button_is_a_post_form(home_html):
+    assert re.search(
+        rf'<form method="post" action="{reverse("accounts:logout")}">\s*'
+        r'<input type="hidden" name="csrfmiddlewaretoken"',
+        home_html,
+    )
+    assert "Se déconnecter" in home_html
 
 
 def test_navigation_labels_are_french(home_html):
@@ -103,17 +120,36 @@ def test_no_inline_scripts(home_html):
     assert re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", home_html) == []
 
 
-def test_admin_link_shown_to_staff(client):
-    client.force_login(UserFactory(is_staff=True))
+def _home_for(client, **user_fields) -> str:
+    client.force_login(UserFactory(**user_fields))
+    response = client.get(reverse("home"))
+    assert response.status_code == 200
+    return response.content.decode()
 
-    assert reverse("admin:index") in client.get(reverse("home")).content.decode()
+
+def test_admin_link_shown_to_staff_author(client):
+    assert reverse("admin:index") in _home_for(client, is_staff=True)
 
 
-@pytest.mark.parametrize("client_fixture", ["client", "author_client", "reader_client"])
-def test_admin_link_hidden_from_non_staff(request, client_fixture):
-    response = request.getfixturevalue(client_fixture).get(reverse("home"))
+@pytest.mark.parametrize(
+    "user_fields",
+    [
+        pytest.param({"is_staff": True, "reader": True}, id="staff-reader"),
+        pytest.param({"is_staff": False}, id="non-staff-author"),
+        pytest.param({"is_staff": False, "reader": True}, id="non-staff-reader"),
+    ],
+)
+def test_admin_link_hidden_without_admin_access(client, user_fields):
+    assert reverse("admin:index") not in _home_for(client, **user_fields)
 
-    assert reverse("admin:index") not in response.content.decode()
+
+def test_reader_preview_badge(author_client):
+    badge = "data-reader-preview-badge"
+    assert badge not in author_client.get(reverse("home")).content.decode()
+
+    author_client.post(reverse("accounts:reader_preview"), {"enabled": "1"})
+
+    assert badge in author_client.get(reverse("home")).content.decode()
 
 
 def test_leaflet_assets_include_is_local():

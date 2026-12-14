@@ -10,8 +10,8 @@ Découpage de `SPEC.md` en tickets atomiques, ordonnés selon le graphe de dépe
 
 ## État actuel
 
-- Dernier ticket terminé : **001 — Fondations front** (Tailwind v4 via npm, `templates/base.html`, clair/sombre, htmx 2.0.11 et Leaflet 1.9.4 dans `static/vendor/`, Unfold configuré)
-- Prochain ticket : **010 — Visibilité `accounts`** (autonome), brouillon dans `tasks/drafts/010-accounts-visibility.md` à valider avant de le placer dans `tasks/queue/`
+- Dernier ticket terminé : **010 — Visibilité `accounts`** (connexion obligatoire via `LoginRequiredMiddleware`, connexion/déconnexion minimales, `accounts/services/visibility.py` avec `is_reader_view`, bascule « Aperçu Lecteur » en session, `author_required` / `AuthorRequiredMixin`, context processor, `/admin/` réservé aux auteurs staff via `BeaconAdminSite`)
+- Prochain ticket : **011 — Finition de l'interface d'authentification** (autonome)
 
 ---
 
@@ -22,7 +22,7 @@ Découpage de `SPEC.md` en tickets atomiques, ordonnés selon le graphe de dépe
 
 ## Phase 1 — `accounts`
 
-- [ ] **010** `accounts-visibility` — **A** — connexion obligatoire partout (`LoginRequiredMiddleware`, D-012) avec connexion/déconnexion minimales, `accounts/services/visibility.py` (Auteur / Lecteur / Aperçu Lecteur), bascule en session, context processor, mixins/décorateurs `author_required`, Lecteur exclu de `/admin/`.
+- [x] **010** `accounts-visibility` — **A** — connexion obligatoire partout (`LoginRequiredMiddleware`, D-012) avec connexion/déconnexion minimales, `accounts/services/visibility.py` (Auteur / Lecteur / Aperçu Lecteur), bascule en session, context processor, mixins/décorateurs `author_required`, Lecteur exclu de `/admin/`.
 - [ ] **011** `accounts-auth-ui` — **A** — finition de l'interface de connexion/déconnexion (mise en page Tailwind, messages), menu utilisateur et bouton « Aperçu Lecteur » dans la barre, `UserAdmin` Unfold avec `role`.
 
 ## Phase 2 — `documents`

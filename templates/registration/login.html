@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{# Minimal login page (D-012); the polished layout comes with ticket 011. #}
+
+{% block title %}Connexion · ProjectBeacon{% endblock %}
+
+{% block content %}
+  <h1 class="font-serif text-3xl font-semibold">Connexion</h1>
+  <form method="post" action="{% url 'accounts:login' %}" class="mt-6 max-w-sm space-y-4">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+      <div role="alert" class="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+        {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+      </div>
+    {% endif %}
+    <div>
+      <label for="{{ form.username.id_for_label }}" class="block text-sm font-medium">Nom d’utilisateur</label>
+      {{ form.username }}
+    </div>
+    <div>
+      <label for="{{ form.password.id_for_label }}" class="block text-sm font-medium">Mot de passe</label>
+      {{ form.password }}
+    </div>
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit"
+            class="rounded-md bg-beacon-600 px-4 py-2 text-sm font-medium text-white hover:bg-beacon-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-beacon-500">
+      Se connecter
+    </button>
+  </form>
+{% endblock %}

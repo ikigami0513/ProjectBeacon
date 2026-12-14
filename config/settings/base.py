@@ -25,8 +25,10 @@ def sqlite_database(path: Path | str) -> dict:
 
 INSTALLED_APPS = [
     # Unfold must come before django.contrib.admin to override its templates.
-    "unfold",
-    "django.contrib.admin",
+    # BasicAppConfig: Unfold's default config would replace admin.site in ready().
+    "unfold.apps.BasicAppConfig",
+    # django.contrib.admin with BeaconAdminSite (staff authors only, ticket 010).
+    "accounts.apps.BeaconAdminConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -47,6 +49,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # No data without authentication (D-012); exemptions use @login_not_required.
+    "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -65,6 +69,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "accounts.context_processors.visibility",
             ],
         },
     },
@@ -73,6 +78,10 @@ TEMPLATES = [
 DATABASES = {"default": sqlite_database(BASE_DIR / "db.sqlite3")}
 
 AUTH_USER_MODEL = "accounts.User"
+
+LOGIN_URL = "accounts:login"
+LOGIN_REDIRECT_URL = "home"
+LOGOUT_REDIRECT_URL = "accounts:login"
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

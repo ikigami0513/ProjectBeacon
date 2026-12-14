@@ -5,33 +5,49 @@
     <a href="{% url 'home' %}" class="font-serif text-lg font-semibold text-beacon-700 dark:text-beacon-300">
       ProjectBeacon
     </a>
-    <ul class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-      <li>
-        <a href="{% url 'home' %}"
-           class="hover:text-beacon-600 dark:hover:text-beacon-300"
-           {% if request.resolver_match.url_name == 'home' %}aria-current="page"{% endif %}>Accueil</a>
-      </li>
-      <li><a href="#" aria-disabled="true" class="text-stone-500 dark:text-stone-400">Encyclopédie</a></li>
-      <li><a href="#" aria-disabled="true" class="text-stone-500 dark:text-stone-400">Chronologie</a></li>
-      <li><a href="#" aria-disabled="true" class="text-stone-500 dark:text-stone-400">Cartes</a></li>
-      <li><a href="#" aria-disabled="true" class="text-stone-500 dark:text-stone-400">Langues</a></li>
-      <li><a href="#" aria-disabled="true" class="text-stone-500 dark:text-stone-400">Documents</a></li>
-      {# Provisional rule (D-011): replaced by the visibility service in ticket 010. #}
-      {% if user.is_staff %}
+    {% if user.is_authenticated %}
+      <ul class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         <li>
-          <a href="{% url 'admin:index' %}" class="hover:text-beacon-600 dark:hover:text-beacon-300">Admin</a>
+          <a href="{% url 'home' %}"
+             class="hover:text-beacon-600 dark:hover:text-beacon-300"
+             {% if request.resolver_match.url_name == 'home' %}aria-current="page"{% endif %}>Accueil</a>
         </li>
+        <li><a href="#" aria-disabled="true" class="text-stone-500 dark:text-stone-400">Encyclopédie</a></li>
+        <li><a href="#" aria-disabled="true" class="text-stone-500 dark:text-stone-400">Chronologie</a></li>
+        <li><a href="#" aria-disabled="true" class="text-stone-500 dark:text-stone-400">Cartes</a></li>
+        <li><a href="#" aria-disabled="true" class="text-stone-500 dark:text-stone-400">Langues</a></li>
+        <li><a href="#" aria-disabled="true" class="text-stone-500 dark:text-stone-400">Documents</a></li>
+        {% if can_access_admin %}
+          <li>
+            <a href="{% url 'admin:index' %}" class="hover:text-beacon-600 dark:hover:text-beacon-300">Admin</a>
+          </li>
+        {% endif %}
+      </ul>
+      {% if view_mode == "READER_PREVIEW" %}
+        <span data-reader-preview-badge
+              class="rounded-full bg-beacon-100 px-2 py-0.5 text-xs font-medium text-beacon-800 dark:bg-beacon-900 dark:text-beacon-200">Aperçu Lecteur</span>
       {% endif %}
-    </ul>
-    <button type="button"
-            data-theme-toggle
-            data-label-to-dark="Passer au thème sombre"
-            data-label-to-light="Passer au thème clair"
-            aria-label="Changer de thème"
-            aria-pressed="false"
-            class="ml-auto rounded-md border border-stone-300 px-3 py-1 text-sm hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-beacon-500 dark:border-stone-700 dark:hover:bg-stone-800">
-      <span class="dark:hidden">Thème sombre</span>
-      <span class="hidden dark:inline">Thème clair</span>
-    </button>
+    {% endif %}
+    <div class="ml-auto flex items-center gap-2">
+      <button type="button"
+              data-theme-toggle
+              data-label-to-dark="Passer au thème sombre"
+              data-label-to-light="Passer au thème clair"
+              aria-label="Changer de thème"
+              aria-pressed="false"
+              class="rounded-md border border-stone-300 px-3 py-1 text-sm hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-beacon-500 dark:border-stone-700 dark:hover:bg-stone-800">
+        <span class="dark:hidden">Thème sombre</span>
+        <span class="hidden dark:inline">Thème clair</span>
+      </button>
+      {% if user.is_authenticated %}
+        <form method="post" action="{% url 'accounts:logout' %}">
+          {% csrf_token %}
+          <button type="submit"
+                  class="rounded-md border border-stone-300 px-3 py-1 text-sm hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-beacon-500 dark:border-stone-700 dark:hover:bg-stone-800">
+            Se déconnecter
+          </button>
+        </form>
+      {% endif %}
+    </div>
   </nav>
 </header>
