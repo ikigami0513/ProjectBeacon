@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "theme",
     # Project apps, in dependency order (see CLAUDE.md).
     "accounts",
+    "documents",
 ]
 
 MIDDLEWARE = [
