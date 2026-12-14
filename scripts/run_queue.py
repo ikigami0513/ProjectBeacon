@@ -107,9 +107,7 @@ def preflight_checks(config: RunConfig) -> None:
     if git_check.returncode != 0:
         sys.exit("Error: current directory is not a git repository.")
 
-    branch_check = run_cmd(
-        ["git", "rev-parse", "--verify", config.base_branch], config.repo_root
-    )
+    branch_check = run_cmd(["git", "rev-parse", "--verify", config.base_branch], config.repo_root)
     if branch_check.returncode != 0:
         sys.exit(f"Error: base branch '{config.base_branch}' does not exist.")
 
@@ -118,7 +116,8 @@ def build_agent_prompt(ticket_path: Path) -> str:
     """Build the headless prompt including code rules and next-ticket draft instructions."""
     ticket_content = ticket_path.read_text(encoding="utf-8").strip()
     return (
-        "You are executing a single autonomous development ticket inside an isolated git worktree.\n"
+        "You are executing a single autonomous development ticket "
+        "inside an isolated git worktree.\n"
         "Follow these rules strictly:\n"
         "1. Read CLAUDE.md and any referenced spec/roadmap files first.\n"
         "2. Implement ONLY the scope defined in the ticket below.\n"
@@ -126,7 +125,8 @@ def build_agent_prompt(ticket_path: Path) -> str:
         "4. Run `poetry run pytest` and fix any failure before finishing.\n"
         "5. Do NOT run `git commit` or `git push`; the orchestrator handles commits.\n"
         f"6. Once all tests pass, write a draft for the NEXT logical ticket in `{DRAFT_FILENAME}` "
-        "at the repository root (following tasks/TEMPLATE.md if it exists, based on the roadmap/spec "
+        "at the repository root (following tasks/TEMPLATE.md if it exists, "
+        "based on the roadmap/spec "
         "and what you just implemented). Keep the draft atomic and reviewable in 10 minutes.\n"
         "7. End your response with a brief 3-to-5 bullet summary in French of what was built "
         "and any subtle design choices the developer should check during review.\n\n"
@@ -237,7 +237,9 @@ def write_review_summary(
     ]
 
     if denials:
-        lines.append(f"- **Attention (permissions refusées)** : `{len(denials)}` action(s) bloquée(s)")
+        lines.append(
+            f"- **Attention (permissions refusées)** : `{len(denials)}` action(s) bloquée(s)"
+        )
 
     if error_reason:
         lines.extend(["", "## Cause de l'échec", "", error_reason])
@@ -246,38 +248,52 @@ def write_review_summary(
         lines.extend(["", "## Résumé de Claude", "", claude_notes])
 
     if diff_stat:
-        lines.extend(["", "## Fichiers modifiés (`git diff --stat`)", "", "```text", diff_stat.strip(), "```"])
+        lines.extend(
+            [
+                "",
+                "## Fichiers modifiés (`git diff --stat`)",
+                "",
+                "```text",
+                diff_stat.strip(),
+                "```",
+            ]
+        )
 
     if pytest_tail:
         lines.extend(["", "## Bilan `pytest`", "", "```text", pytest_tail, "```"])
 
     if draft_path is not None:
         rel_draft = draft_path.relative_to(repo_root)
-        lines.extend([
-            "",
-            "## Brouillon du prochain ticket",
-            "",
-            f"- Fichier généré : `{rel_draft}`",
-            f"- Pour le valider pour la demi-journée suivante : `mv {rel_draft} tasks/queue/`",
-        ])
+        lines.extend(
+            [
+                "",
+                "## Brouillon du prochain ticket",
+                "",
+                f"- Fichier généré : `{rel_draft}`",
+                f"- Pour le valider pour la demi-journée suivante : `mv {rel_draft} tasks/queue/`",
+            ]
+        )
 
     lines.extend(["", "## Commandes de revue", "", "```bash"])
     if status == "SUCCESS":
-        lines.extend([
-            f"# 1. Relire le diff complet",
-            f"git diff {base_branch}...{branch_name}",
-            "",
-            f"# 2. Fusionner sur {base_branch} si tout est bon",
-            f"git checkout {base_branch} && git merge --ff-only {branch_name} && git branch -d {branch_name}",
-            "",
-            f"# 3. Ou supprimer la branche si l'approche ne convient pas",
-            f"git branch -D {branch_name}",
-        ])
+        lines.extend(
+            [
+                "# 1. Relire le diff complet",
+                f"git diff {base_branch}...{branch_name}",
+                "",
+                f"# 2. Fusionner sur {base_branch} si tout est bon",
+                f"git checkout {base_branch} && git merge --ff-only {branch_name} "
+                f"&& git branch -d {branch_name}",
+                "",
+                "# 3. Ou supprimer la branche si l'approche ne convient pas",
+                f"git branch -D {branch_name}",
+            ]
+        )
     else:
         if worktree_path is not None:
             rel_wt = worktree_path.relative_to(repo_root)
             lines.append(f"# Inspecter le worktree en échec : cd {rel_wt}")
-            lines.append(f"# Nettoyer le worktree et la branche :")
+            lines.append("# Nettoyer le worktree et la branche :")
             lines.append(f"git worktree remove --force {rel_wt} && git branch -D {branch_name}")
         else:
             lines.append(f"git branch -D {branch_name}")
@@ -318,8 +334,18 @@ def process_ticket(
             "Clean it up before retrying."
         )
         write_review_summary(
-            dirs, config.repo_root, slug, timestamp, "FAILED",
-            config.base_branch, branch_name, {}, "", "", None, error_reason=msg,
+            dirs,
+            config.repo_root,
+            slug,
+            timestamp,
+            "FAILED",
+            config.base_branch,
+            branch_name,
+            {},
+            "",
+            "",
+            None,
+            error_reason=msg,
         )
         print(f"    [SKIPPED] {msg}")
         return False
@@ -332,8 +358,18 @@ def process_ticket(
     if wt_result.returncode != 0:
         msg = f"Failed to create git worktree:\n{wt_result.stderr.strip()}"
         write_review_summary(
-            dirs, config.repo_root, slug, timestamp, "FAILED",
-            config.base_branch, branch_name, {}, "", "", None, error_reason=msg,
+            dirs,
+            config.repo_root,
+            slug,
+            timestamp,
+            "FAILED",
+            config.base_branch,
+            branch_name,
+            {},
+            "",
+            "",
+            None,
+            error_reason=msg,
         )
         print(f"    [ERROR] {msg}")
         return False
@@ -374,9 +410,19 @@ def process_ticket(
         msg = f"Claude timed out after {config.timeout_seconds} seconds."
         shutil.move(str(ticket_path), str(dirs["failed"] / ticket_path.name))
         summary = write_review_summary(
-            dirs, config.repo_root, slug, timestamp, "FAILED",
-            config.base_branch, branch_name, {}, "", "", None,
-            error_reason=msg, worktree_path=worktree_path,
+            dirs,
+            config.repo_root,
+            slug,
+            timestamp,
+            "FAILED",
+            config.base_branch,
+            branch_name,
+            {},
+            "",
+            "",
+            None,
+            error_reason=msg,
+            worktree_path=worktree_path,
         )
         print(f"    [FAILED] {msg} Summary: {summary}")
         return False
@@ -396,9 +442,19 @@ def process_ticket(
         msg = f"Claude returned an error (exit={claude_result.returncode}). See {claude_log.name}."
         shutil.move(str(ticket_path), str(dirs["failed"] / ticket_path.name))
         summary = write_review_summary(
-            dirs, config.repo_root, slug, timestamp, "FAILED",
-            config.base_branch, branch_name, meta, "", "", draft_path,
-            error_reason=msg, worktree_path=worktree_path,
+            dirs,
+            config.repo_root,
+            slug,
+            timestamp,
+            "FAILED",
+            config.base_branch,
+            branch_name,
+            meta,
+            "",
+            "",
+            draft_path,
+            error_reason=msg,
+            worktree_path=worktree_path,
         )
         print(f"    [FAILED] {msg} Summary: {summary}")
         return False
@@ -421,12 +477,24 @@ def process_ticket(
     unlink_local_venv(venv_symlink)
 
     if pytest_result.returncode != 0:
-        msg = f"pytest failed with exit code {pytest_result.returncode}. Full log: {pytest_log.name}"
+        msg = (
+            f"pytest failed with exit code {pytest_result.returncode}. Full log: {pytest_log.name}"
+        )
         shutil.move(str(ticket_path), str(dirs["failed"] / ticket_path.name))
         summary = write_review_summary(
-            dirs, config.repo_root, slug, timestamp, "FAILED",
-            config.base_branch, branch_name, meta, "", pytest_tail, draft_path,
-            error_reason=msg, worktree_path=worktree_path,
+            dirs,
+            config.repo_root,
+            slug,
+            timestamp,
+            "FAILED",
+            config.base_branch,
+            branch_name,
+            meta,
+            "",
+            pytest_tail,
+            draft_path,
+            error_reason=msg,
+            worktree_path=worktree_path,
         )
         print(f"    [FAILED] Tests failed. Summary: {summary}")
         return False
@@ -437,9 +505,19 @@ def process_ticket(
         msg = "No repository files were modified by Claude."
         shutil.move(str(ticket_path), str(dirs["failed"] / ticket_path.name))
         summary = write_review_summary(
-            dirs, config.repo_root, slug, timestamp, "FAILED",
-            config.base_branch, branch_name, meta, "", pytest_tail, draft_path,
-            error_reason=msg, worktree_path=worktree_path,
+            dirs,
+            config.repo_root,
+            slug,
+            timestamp,
+            "FAILED",
+            config.base_branch,
+            branch_name,
+            meta,
+            "",
+            pytest_tail,
+            draft_path,
+            error_reason=msg,
+            worktree_path=worktree_path,
         )
         print(f"    [FAILED] {msg} Summary: {summary}")
         return False
@@ -454,9 +532,19 @@ def process_ticket(
         msg = f"Git commit failed:\n{commit_result.stderr.strip()}"
         shutil.move(str(ticket_path), str(dirs["failed"] / ticket_path.name))
         summary = write_review_summary(
-            dirs, config.repo_root, slug, timestamp, "FAILED",
-            config.base_branch, branch_name, meta, "", pytest_tail, draft_path,
-            error_reason=msg, worktree_path=worktree_path,
+            dirs,
+            config.repo_root,
+            slug,
+            timestamp,
+            "FAILED",
+            config.base_branch,
+            branch_name,
+            meta,
+            "",
+            pytest_tail,
+            draft_path,
+            error_reason=msg,
+            worktree_path=worktree_path,
         )
         print(f"    [FAILED] {msg}")
         return False
@@ -469,8 +557,17 @@ def process_ticket(
     shutil.move(str(ticket_path), str(dirs["done"] / ticket_path.name))
 
     summary = write_review_summary(
-        dirs, config.repo_root, slug, timestamp, "SUCCESS",
-        config.base_branch, branch_name, meta, diff_stat_res.stdout, pytest_tail, draft_path,
+        dirs,
+        config.repo_root,
+        slug,
+        timestamp,
+        "SUCCESS",
+        config.base_branch,
+        branch_name,
+        meta,
+        diff_stat_res.stdout,
+        pytest_tail,
+        draft_path,
     )
     print(f"    [SUCCESS] Branch '{branch_name}' ready. Review summary: {summary}")
     return True
