@@ -178,6 +178,36 @@ anonymes. L'univers est privé.
 **Conséquences.** Chaque ticket qui ajoute une vue teste qu'un anonyme est redirigé vers la page de
 connexion. Le test de rendu de `/` pour un anonyme (ticket 001) devient un test de redirection.
 
+## D-013 — Site d'admin personnalisé et pages de connexion de l'admin (2026-12-14)
+
+**Contexte.** Ticket 010. `/admin/` doit refuser les lecteurs, même avec `is_staff=True`. La
+configuration par défaut d'Unfold (`unfold.apps.DefaultAppConfig`) remplace `admin.site` par un
+`UnfoldAdminSite` dans son `ready()`, ce qui écraserait tout site personnalisé.
+
+**Décision.**
+- `INSTALLED_APPS` liste `"unfold.apps.BasicAppConfig"` (et non `"unfold"`), toujours **avant**
+  l'admin, puis `"accounts.apps.BeaconAdminConfig"` à la place de `"django.contrib.admin"`.
+  `BeaconAdminConfig` (`default_site = "accounts.admin_site.BeaconAdminSite"`) installe
+  `BeaconAdminSite(UnfoldAdminSite)`, dont `has_permission` exige en plus `can_access_admin(user)`.
+  Les apps s'enregistrent avec un `@admin.register` normal, sans référence au site.
+- Dans `accounts/apps.py`, `AdminConfig` est importé via le module (`from django.contrib.admin import
+  apps as admin_apps`) : un nom `AdminConfig` nu dans le module ferait voir deux configurations par
+  défaut à Django.
+- **Deux pages de connexion, comportement de Django accepté.** Pour un anonyme, les vues propres à
+  `AdminSite` (`admin:index`, `admin:logout`, `admin:password_change`…) redirigent vers
+  `/admin/login/` (attribut `login_url` posé par `admin_view`) ; les vues de modèles
+  (`/admin/<app>/<model>/`) passent par `LoginRequiredMiddleware` et redirigent vers `LOGIN_URL`
+  (`/accounts/login/`). Les deux pages sont publiques au sens de D-012.
+- `tests/test_login_required.py` attend pour chaque route la même cible que le middleware
+  (`login_url` de la vue, sinon `LOGIN_URL`) et échoue si une route renvoie vers une autre page que
+  ces deux-là.
+
+**Conséquences.** Revenir à `"unfold"` ou à `"django.contrib.admin"` dans `INSTALLED_APPS` réadmet
+les lecteurs staff : `accounts/tests/test_admin.py` (`test_admin_uses_beacon_site`,
+`test_staff_reader_is_refused`) le détecte. Le test exhaustif ne couvre que les routes nommées sans
+argument ; l'étendre aux routes à arguments (valeurs factices par convertisseur, la redirection
+ayant lieu avant la vue) est à prévoir quand `lore` ajoutera ses premières pages.
+
 ## À trancher plus tard
 - **Service des médias en production** (ticket 090) : WhiteNoise ne sert pas `media/`. Options : vue
   Django protégée par authentification, ou conteneur Caddy dans `docker-compose.yml`.
