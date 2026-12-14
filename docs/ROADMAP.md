@@ -10,8 +10,8 @@ Découpage de `SPEC.md` en tickets atomiques, ordonnés selon le graphe de dépe
 
 ## État actuel
 
-- Dernier ticket terminé : **010 — Visibilité `accounts`** (connexion obligatoire via `LoginRequiredMiddleware`, connexion/déconnexion minimales, `accounts/services/visibility.py` avec `is_reader_view`, bascule « Aperçu Lecteur » en session, `author_required` / `AuthorRequiredMixin`, context processor, `/admin/` réservé aux auteurs staff via `BeaconAdminSite`)
-- Prochain ticket : **011 — Finition de l'interface d'authentification** (autonome)
+- Dernier ticket terminé : **011 — Finition de l'interface d'authentification** (page de connexion en carte Tailwind avec champs écrits à la main, menu utilisateur `<details>` avec nom, mode courant, bascule « Aperçu Lecteur » réservée aux auteurs et déconnexion, messages Django dans `base.html`, `UserAdmin` / `GroupAdmin` Unfold avec `role`)
+- Prochain ticket : **020 — Modèles `documents`** (autonome)
 
 ---
 
@@ -23,7 +23,7 @@ Découpage de `SPEC.md` en tickets atomiques, ordonnés selon le graphe de dépe
 ## Phase 1 — `accounts`
 
 - [x] **010** `accounts-visibility` — **A** — connexion obligatoire partout (`LoginRequiredMiddleware`, D-012) avec connexion/déconnexion minimales, `accounts/services/visibility.py` (Auteur / Lecteur / Aperçu Lecteur), bascule en session, context processor, mixins/décorateurs `author_required`, Lecteur exclu de `/admin/`.
-- [ ] **011** `accounts-auth-ui` — **A** — finition de l'interface de connexion/déconnexion (mise en page Tailwind, messages), menu utilisateur et bouton « Aperçu Lecteur » dans la barre, `UserAdmin` Unfold avec `role`.
+- [x] **011** `accounts-auth-ui` — **A** — finition de l'interface de connexion/déconnexion (mise en page Tailwind, messages), menu utilisateur et bouton « Aperçu Lecteur » dans la barre, `UserAdmin` Unfold avec `role`.
 
 ## Phase 2 — `documents`
 

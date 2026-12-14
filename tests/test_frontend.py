@@ -62,12 +62,81 @@ def test_home_redirects_anonymous_to_login(client):
 
 
 def test_logout_button_is_a_post_form(home_html):
-    assert re.search(
+    form = re.search(
         rf'<form method="post" action="{reverse("accounts:logout")}">\s*'
-        r'<input type="hidden" name="csrfmiddlewaretoken"',
+        r'<input type="hidden" name="csrfmiddlewaretoken"[^>]*>(.*?)</form>',
         home_html,
+        re.S,
     )
-    assert "Se déconnecter" in home_html
+    assert form
+    assert "Se déconnecter" in form.group(1)
+
+
+def _user_menu(html: str) -> str:
+    menu = re.search(r"<details[^>]*data-user-menu[^>]*>(.*?)</details>", html, re.S)
+    assert menu, "the user menu is missing"
+    return menu.group(1)
+
+
+def _preview_form(html: str) -> str | None:
+    form = re.search(r"<form[^>]*data-reader-preview-form[^>]*>.*?</form>", html, re.S)
+    return form.group(0) if form else None
+
+
+@pytest.mark.parametrize(
+    ("client_fixture", "preview", "username", "label"),
+    [
+        pytest.param("author_client", False, "author", "Auteur", id="author"),
+        pytest.param("reader_client", False, "reader", "Lecteur", id="reader"),
+        pytest.param("author_client", True, "author", "Aperçu Lecteur", id="author-preview"),
+    ],
+)
+def test_user_menu_shows_name_and_mode(request, client_fixture, preview, username, label):
+    client = request.getfixturevalue(client_fixture)
+    if preview:
+        client.post(reverse("accounts:reader_preview"), {"enabled": "1"})
+
+    menu = _user_menu(client.get(reverse("home")).content.decode())
+
+    assert f'<span data-user-name class="font-medium">{username}</span>' in menu
+    assert re.search(rf"<span data-view-mode[^>]*>{label}</span>", menu)
+
+
+def test_user_menu_has_no_inline_javascript(home_html):
+    menu = _user_menu(home_html)
+
+    assert "<script" not in menu
+    assert not re.search(r"\son[a-z]+=", menu)
+
+
+def test_preview_toggle_for_author_enables_preview(author_client):
+    html = author_client.get(f"{reverse('home')}?page=2").content.decode()
+
+    form = _preview_form(_user_menu(html))
+    assert form
+    assert f'method="post" action="{reverse("accounts:reader_preview")}"' in form
+    assert 'name="csrfmiddlewaretoken"' in form
+    assert '<input type="hidden" name="enabled" value="1">' in form
+    assert '<input type="hidden" name="next" value="/?page=2">' in form
+    assert "Activer l’Aperçu Lecteur" in form
+
+
+def test_preview_toggle_for_author_in_preview_disables_it(author_client):
+    author_client.post(reverse("accounts:reader_preview"), {"enabled": "1"})
+
+    form = _preview_form(author_client.get(reverse("home")).content.decode())
+
+    assert form
+    assert '<input type="hidden" name="enabled" value="0">' in form
+    assert "Quitter l’Aperçu Lecteur" in form
+
+
+def test_preview_toggle_hidden_from_reader(reader_client):
+    html = reader_client.get(reverse("home")).content.decode()
+
+    assert _preview_form(html) is None
+    assert reverse("accounts:reader_preview") not in html
+    assert "Se déconnecter" in _user_menu(html)
 
 
 def test_navigation_labels_are_french(home_html):

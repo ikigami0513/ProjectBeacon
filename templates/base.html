@@ -19,6 +19,13 @@
     </a>
     {% include "includes/navbar.html" %}
     <main id="contenu" class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      {% if messages %}
+        <div role="status" data-messages class="mb-6 space-y-2">
+          {% for message in messages %}
+            <p class="rounded-md border px-3 py-2 text-sm {% if message.level_tag == 'error' %}border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200{% else %}border-beacon-300 bg-beacon-50 text-beacon-900 dark:border-beacon-700 dark:bg-beacon-900 dark:text-beacon-100{% endif %}">{{ message }}</p>
+          {% endfor %}
+        </div>
+      {% endif %}
       {% block content %}{% endblock %}
     </main>
     {% block extra_js %}{% endblock %}

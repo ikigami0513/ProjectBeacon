@@ -1,29 +1,63 @@
 {% extends "base.html" %}
-{# Minimal login page (D-012); the polished layout comes with ticket 011. #}
+{# Fields are written by hand: Tailwind does not scan .py widgets (D-011). No sign-up, no password reset. #}
 
 {% block title %}Connexion · ProjectBeacon{% endblock %}
 
 {% block content %}
-  <h1 class="font-serif text-3xl font-semibold">Connexion</h1>
-  <form method="post" action="{% url 'accounts:login' %}" class="mt-6 max-w-sm space-y-4">
-    {% csrf_token %}
-    {% if form.non_field_errors %}
-      <div role="alert" class="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
-        {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
-      </div>
-    {% endif %}
-    <div>
-      <label for="{{ form.username.id_for_label }}" class="block text-sm font-medium">Nom d’utilisateur</label>
-      {{ form.username }}
+  <div class="flex justify-center py-8 sm:py-16">
+    <div class="w-full max-w-sm rounded-xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8 dark:border-stone-800 dark:bg-stone-900">
+      <h1 class="font-serif text-3xl font-semibold">Connexion</h1>
+      <p class="mt-1 text-sm text-stone-600 dark:text-stone-400">Identifiez-vous pour accéder à l’univers.</p>
+
+      <form method="post" action="{% url 'accounts:login' %}" class="mt-6 space-y-4">
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+          <div role="alert" class="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+            {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+          </div>
+        {% endif %}
+
+        <div>
+          <label for="{{ form.username.id_for_label }}" class="block text-sm font-medium">Nom d’utilisateur</label>
+          <input type="text"
+                 name="{{ form.username.html_name }}"
+                 id="{{ form.username.id_for_label }}"
+                 value="{{ form.username.value|default_if_none:'' }}"
+                 autocomplete="username"
+                 autocapitalize="none"
+                 required
+                 autofocus
+                 {% if form.username.errors %}aria-invalid="true" aria-describedby="{{ form.username.id_for_label }}-errors"{% endif %}
+                 class="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-beacon-500 focus:outline-none focus:ring-2 focus:ring-beacon-500 dark:border-stone-700 dark:bg-stone-950">
+          {% if form.username.errors %}
+            <div id="{{ form.username.id_for_label }}-errors" class="mt-1 text-sm text-red-700 dark:text-red-300">
+              {% for error in form.username.errors %}<p>{{ error }}</p>{% endfor %}
+            </div>
+          {% endif %}
+        </div>
+
+        <div>
+          <label for="{{ form.password.id_for_label }}" class="block text-sm font-medium">Mot de passe</label>
+          <input type="password"
+                 name="{{ form.password.html_name }}"
+                 id="{{ form.password.id_for_label }}"
+                 autocomplete="current-password"
+                 required
+                 {% if form.password.errors %}aria-invalid="true" aria-describedby="{{ form.password.id_for_label }}-errors"{% endif %}
+                 class="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-beacon-500 focus:outline-none focus:ring-2 focus:ring-beacon-500 dark:border-stone-700 dark:bg-stone-950">
+          {% if form.password.errors %}
+            <div id="{{ form.password.id_for_label }}-errors" class="mt-1 text-sm text-red-700 dark:text-red-300">
+              {% for error in form.password.errors %}<p>{{ error }}</p>{% endfor %}
+            </div>
+          {% endif %}
+        </div>
+
+        <input type="hidden" name="next" value="{{ next }}">
+        <button type="submit"
+                class="w-full rounded-md bg-beacon-600 px-4 py-2 text-sm font-medium text-white hover:bg-beacon-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-beacon-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-stone-900">
+          Se connecter
+        </button>
+      </form>
     </div>
-    <div>
-      <label for="{{ form.password.id_for_label }}" class="block text-sm font-medium">Mot de passe</label>
-      {{ form.password }}
-    </div>
-    <input type="hidden" name="next" value="{{ next }}">
-    <button type="submit"
-            class="rounded-md bg-beacon-600 px-4 py-2 text-sm font-medium text-white hover:bg-beacon-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-beacon-500">
-      Se connecter
-    </button>
-  </form>
+  </div>
 {% endblock %}

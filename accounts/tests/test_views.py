@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.sessions.backends.db import SessionStore
@@ -75,6 +77,48 @@ def test_invalid_login_shows_french_error(client, author_user):
     )
 
 
+def test_invalid_login_error_is_an_alert_and_keeps_username(client, author_user):
+    html = client.post(LOGIN_URL, {"username": "author", "password": "wrong"}).content.decode()
+
+    alert = re.search(r'<div role="alert"[^>]*>(.*?)</div>', html, re.S)
+    assert alert
+    assert "Saisissez un nom d’utilisateur" in alert.group(1)
+    assert re.search(
+        r'<input type="text"\s+name="username"\s+id="id_username"\s+value="author"', html
+    )
+    password = re.search(r'<input type="password"[^>]*>', html).group(0)
+    assert "value=" not in password
+
+
+def test_missing_fields_show_field_errors(client):
+    html = client.post(LOGIN_URL, {"username": "", "password": ""}).content.decode()
+
+    assert 'id="id_username-errors"' in html
+    assert 'id="id_password-errors"' in html
+    assert "Ce champ est obligatoire." in html
+
+
+def test_login_fields_are_hand_written_with_autocomplete(client):
+    html = client.get(LOGIN_URL).content.decode()
+
+    username = re.search(r'<input type="text"[^>]*>', html).group(0)
+    password = re.search(r'<input type="password"[^>]*>', html).group(0)
+    assert 'autocomplete="username"' in username
+    assert "required" in username
+    assert "autofocus" in username
+    assert 'value=""' in username
+    assert 'autocomplete="current-password"' in password
+    assert "required" in password
+
+
+def test_login_page_has_no_signup_or_password_reset_link(client):
+    html = client.get(LOGIN_URL).content.decode().lower()
+
+    assert "inscri" not in html
+    assert "oublié" not in html
+    assert "password_reset" not in html
+
+
 def test_logout_rejects_get(author_client):
     assert author_client.get(reverse("accounts:logout")).status_code == 405
 
@@ -101,6 +145,21 @@ def test_author_enables_and_disables_preview(author_client):
 
     author_client.post(PREVIEW_URL, {"enabled": "0"})
     assert READER_PREVIEW_SESSION_KEY not in author_client.session
+
+
+@pytest.mark.parametrize(
+    ("enabled", "expected"), [("1", "Aperçu Lecteur activé"), ("0", "Aperçu Lecteur désactivé")]
+)
+def test_toggle_message_is_shown_on_next_page(author_client, enabled, expected):
+    response = author_client.post(PREVIEW_URL, {"enabled": enabled, "next": "/"}, follow=True)
+
+    html = response.content.decode()
+    assert response.redirect_chain == [("/", 302)]
+    messages_block = re.search(r'<div role="status"[^>]*>(.*?)</div>', html, re.S)
+    assert messages_block
+    assert expected in messages_block.group(1)
+    # Messages are consumed once displayed.
+    assert expected not in author_client.get("/").content.decode()
 
 
 @pytest.mark.parametrize("next_url", ["https://evil.example/", "//evil.example/", ""])
