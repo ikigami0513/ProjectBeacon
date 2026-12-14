@@ -10,8 +10,8 @@ Découpage de `SPEC.md` en tickets atomiques, ordonnés selon le graphe de dépe
 
 ## État actuel
 
-- Dernier ticket terminé : **020 — Modèles `documents`** (app `documents` « Coffre documentaire », `DocumentTag` et `Document` avec slug unique suffixé, `document_upload_path` → `documents/<YYYY>/<MM>/<uuid8><ext>` en date locale, `file_size_bytes` et `mime_type` remplis à l'enregistrement, `is_image` sur l'extension, extensions validées par `full_clean()`, `uploaded_by` en `PROTECT` ; factories `DocumentTagFactory` / `DocumentFactory`)
-- Prochain ticket : **021 — Export ZIP et admin `documents`** (autonome)
+- Dernier ticket terminé : **021 — Export ZIP et admin `documents`** (`documents/services/exports.py::build_documents_zip` en mémoire, entrées `<slug><ext>`, collisions comparées avec `casefold()` et suffixées `-2`, fichiers illisibles omis avec avertissement ; admin Unfold `DocumentTagAdmin` / `DocumentAdmin` sans aucun lien vers `MEDIA_URL` (widget `UploadOnlyFileWidget`, fichier courant affiché en lecture seule), `uploaded_by` = utilisateur connecté, action « Télécharger l'archive ZIP » avec la permission `view`)
+- Prochain ticket : **022 — Miniatures `documents`** (autonome)
 
 ---
 
@@ -28,7 +28,7 @@ Découpage de `SPEC.md` en tickets atomiques, ordonnés selon le graphe de dépe
 ## Phase 2 — `documents`
 
 - [x] **020** `documents-models` — **A** — `DocumentTag`, `Document`, `document_upload_path`, slug unique, `file_size_bytes` et `mime_type` automatiques, `is_image`, validation des extensions.
-- [ ] **021** `documents-zip-admin` — **A** — `services/exports.py::build_documents_zip` (collisions de noms), admin Unfold, action « Télécharger l'archive ZIP ».
+- [x] **021** `documents-zip-admin` — **A** — `services/exports.py::build_documents_zip` (collisions de noms), admin Unfold, action « Télécharger l'archive ZIP ».
 - [ ] **022** `documents-thumbnails` — **A** — `services/thumbnails.py` (Pillow, cache régénérable, SVG exclu).
 - [ ] **023** `documents-vault-read` — **A** — `/documents/` en grille, filtre par tags, recherche, page de détail, téléchargement.
 - [ ] **024** `documents-vault-write` — **A** — upload rapide (auteurs), sélection multiple → ZIP.
