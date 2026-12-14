@@ -90,6 +90,46 @@ stable pour rester couvert par les correctifs de sécurité.
 sortie de la suivante : il faut suivre chaque version de fonctionnalités (environ tous les 8 mois)
 et lancer `poetry update` régulièrement.
 
+## D-009 — Environnement d'exécution et dépendances du socle (2026-12-14)
+
+**Contexte.** Ticket 000. La machine de développement a Python 3.14 (pas de 3.13) ; on veut un
+environnement de développement aussi proche que possible de la production.
+
+**Décision.**
+- **Python 3.14** est la version de référence : venv local (`poetry env use python3.14`) et image
+  Docker du ticket 091. `requires-python = ">=3.13,<4.0"` (la borne haute est imposée par
+  `django-unfold`, sinon Poetry refuse la résolution).
+- Contraintes : bornes `>=x,<majeure suivante`, sauf `django-unfold` et `ruff`, **verrouillés sur la
+  mineure** (`<0.113`, `<0.18`) car ils changent de comportement entre mineures ; les monter est
+  un choix explicite.
+- `gunicorn` et `whitenoise` sont installés dès le socle (les tickets autonomes ne peuvent pas
+  ajouter de dépendance). Le middleware WhiteNoise est actif dans **tous** les environnements ;
+  `whitenoise.runserver_nostatic` en dev. Le stockage `CompressedManifestStaticFilesStorage` est
+  défini dans `base`/`prod` ; `dev` et `test` utilisent le stockage simple (pas de `collectstatic`).
+- Modules de réglages par défaut : `manage.py` → `dev`, pytest → `test`, `wsgi`/`asgi` → `prod`
+  (toujours surchargeables par `DJANGO_SETTINGS_MODULE`). Pas de `python-dotenv` : `.env` n'est lu
+  que par docker-compose ; `prod` refuse de démarrer sans `DJANGO_SECRET_KEY` et
+  `DJANGO_ALLOWED_HOSTS`.
+- SQLite : en plus de WAL, `foreign_keys` et `transaction_mode = IMMEDIATE`, on ajoute
+  `PRAGMA synchronous=NORMAL` (réglage recommandé avec WAL) et `timeout = 20` s d'attente sur verrou.
+  Le tout est centralisé dans `config.settings.base.sqlite_database()`.
+
+## D-010 — Garde-fous automatiques dans pytest (2026-12-14)
+
+**Contexte.** La barrière de qualité de `scripts/run_queue.py` ne lance que `pytest`.
+
+**Décision.**
+- `tests/test_migrations.py` exécute `makemigrations --check` : une migration oubliée fait échouer
+  pytest.
+- `tests/test_architecture.py` contient la table `APP_DEPENDENCIES`, vérifiée **identique** au
+  tableau de `CLAUDE.md` (modifier l'un impose de modifier l'autre). L'analyse `ast` couvre les
+  imports à toute profondeur, les imports relatifs, `import_module` / `__import__` et les chaînes
+  `"app.Model"` passées à `get_model`, `ForeignKey`, `OneToOneField`, `ManyToManyField` (migrations
+  comprises). Un dossier racine avec `apps.py` absent de la table fait échouer le test.
+- Les migrations générées sont exclues de ruff (`extend-exclude`), pour qu'un `makemigrations` ne
+  casse jamais `ruff format --check`.
+- La fixture autouse `_isolated_media_root` redirige `MEDIA_ROOT` vers `tmp_path` dans tous les tests.
+
 ## À trancher plus tard
 - **Service des médias en production** (ticket 090) : WhiteNoise ne sert pas `media/`. Options : vue
   Django protégée par authentification, ou conteneur Caddy dans `docker-compose.yml`.

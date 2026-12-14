@@ -10,14 +10,14 @@ Découpage de `SPEC.md` en tickets atomiques, ordonnés selon le graphe de dépe
 
 ## État actuel
 
-- Dernier ticket terminé : *aucun*
-- Prochain ticket : **000 — Socle projet** (interactif), brouillon dans `tasks/drafts/000-core-bootstrap.md`
+- Dernier ticket terminé : **000 — Socle projet** (Django 6.1.4, Python 3.14, `accounts.User`, garde-fous d'architecture)
+- Prochain ticket : **001 — Fondations front** (interactif), brouillon dans `tasks/drafts/001-theme-frontend-foundation.md`
 
 ---
 
 ## Phase 0 — Socle
 
-- [ ] **000** `core-bootstrap` — **I** — git init sur `main`, Poetry (`package-mode = false`, venv dans le projet), Python 3.13+, Django dernière version stable (6.1), `config/settings/{base,dev,test,prod}`, SQLite WAL + clés étrangères, Unfold, `accounts.User` (`AbstractUser` + `role`) dès la migration `0001`, pytest-django, factory-boy, ruff, **toutes les dépendances Python**, `conftest.py`, `tests/test_architecture.py`.
+- [x] **000** `core-bootstrap` — **I** — git init sur `main`, Poetry (`package-mode = false`, venv dans le projet), Python 3.13+, Django dernière version stable (6.1), `config/settings/{base,dev,test,prod}`, SQLite WAL + clés étrangères, Unfold, `accounts.User` (`AbstractUser` + `role`) dès la migration `0001`, pytest-django, factory-boy, ruff, **toutes les dépendances Python**, `conftest.py`, `tests/test_architecture.py`.
 - [ ] **001** `theme-frontend-foundation` — **I** — `django-tailwind` (Tailwind v4, app `theme`), `templates/base.html`, thème clair/sombre, htmx et Leaflet dans `static/vendor/`, barre de navigation en français (liens provisoires), squelette du menu latéral Unfold, tests de rendu basiques.
 
 ## Phase 1 — `accounts`
