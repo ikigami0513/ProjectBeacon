@@ -59,6 +59,25 @@ def test_valid_login_redirects_to_next(client, author_user):
     assert response["Location"] == "/admin/"
 
 
+NEXT_FIELD = '<input type="hidden" name="next" value="/protected/?x=1">'
+
+
+def test_login_form_carries_next(client):
+    html = client.get(f"{LOGIN_URL}?next=/protected/%3Fx%3D1").content.decode()
+
+    assert NEXT_FIELD in html
+
+
+def test_failed_login_keeps_next(client, author_user):
+    response = client.post(
+        f"{LOGIN_URL}?next=/protected/%3Fx%3D1",
+        {"username": "author", "password": "wrong", "next": "/protected/?x=1"},
+    )
+
+    assert response.status_code == 200
+    assert NEXT_FIELD in response.content.decode()
+
+
 def test_login_ignores_external_next(client, author_user):
     response = client.post(
         LOGIN_URL,
