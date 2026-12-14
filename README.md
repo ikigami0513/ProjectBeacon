@@ -1,17 +1,17 @@
 # ProjectBeacon
 
-Bible d'univers et atelier de worldbuilding auto-hébergé (Django).
+Self-hosted universe bible and worldbuilding workshop (Django).
 
-- Spécification produit : [`SPEC.md`](SPEC.md)
-- Plan des tickets : [`docs/ROADMAP.md`](docs/ROADMAP.md)
-- Décisions d'architecture : [`docs/DECISIONS.md`](docs/DECISIONS.md)
-- Règles pour les agents : [`CLAUDE.md`](CLAUDE.md)
+- Product spec: [`SPEC.md`](SPEC.md)
+- Ticket plan: [`docs/ROADMAP.md`](docs/ROADMAP.md)
+- Architecture decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md)
+- Rules for coding agents: [`CLAUDE.md`](CLAUDE.md)
 
-## Prérequis
+## Requirements
 
 - Python 3.14 (3.13 minimum)
 - Poetry 2.x
-- Node.js (Tailwind CSS, à partir du ticket 001)
+- Node.js (Tailwind CSS, from ticket 001 on)
 
 ## Installation
 
@@ -23,11 +23,10 @@ poetry run python manage.py createsuperuser
 poetry run python manage.py runserver
 ```
 
-`manage.py` utilise `config.settings.dev` par défaut ; aucune variable d'environnement n'est
-nécessaire en développement. Les variables de production sont décrites dans
-[`.env.example`](.env.example).
+`manage.py` uses `config.settings.dev` by default; no environment variable is needed in
+development. Production variables are documented in [`.env.example`](.env.example).
 
-## Vérifications
+## Checks
 
 ```bash
 poetry run python manage.py check
@@ -37,9 +36,9 @@ poetry run ruff format --check .
 poetry run pytest
 ```
 
-## Tickets autonomes
+## Autonomous tickets
 
 ```bash
-poetry run python scripts/run_queue.py --dry-run   # aperçu de la file tasks/queue/
-poetry run python scripts/run_queue.py             # traite un ticket dans un worktree isolé
+poetry run python scripts/run_queue.py --dry-run   # preview the tasks/queue/ backlog
+poetry run python scripts/run_queue.py             # run one ticket in an isolated worktree
 ```
