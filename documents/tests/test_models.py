@@ -170,6 +170,18 @@ def test_long_title_slug_with_suffix_fits_max_length():
     assert len(second.slug) <= 210
 
 
+def test_slug_longer_than_max_length_is_truncated():
+    # Each "ﬃ" ligature slugifies to "ffi": a 100-character title gives a 300-character slug.
+    title = "ﬃ" * 100
+
+    first = DocumentFactory(title=title)
+    second = DocumentFactory(title=title)
+
+    assert first.slug == "ffi" * 70
+    assert second.slug == "ffi" * 69 + "f-2"
+    assert len(second.slug) == 210
+
+
 # --------------------------------------------------------------------------------------------
 # Upload path
 # --------------------------------------------------------------------------------------------
