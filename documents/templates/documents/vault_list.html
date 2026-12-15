@@ -40,13 +40,26 @@
   </form>
 
   {% if documents %}
-    <p class="mt-6 text-sm text-stone-600 dark:text-stone-400" data-vault-count>
-      {{ page_obj.paginator.count }} document{{ page_obj.paginator.count|pluralize }}
-    </p>
+    <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+      <p class="text-sm text-stone-600 dark:text-stone-400" data-vault-count>
+        {{ page_obj.paginator.count }} document{{ page_obj.paginator.count|pluralize }}
+      </p>
+      {# The grid checkboxes join this form through their "form" attribute: forms cannot nest. #}
+      <form method="post" action="{% url 'documents:selection_zip' %}" id="vault-selection" data-vault-selection-form>
+        {% csrf_token %}
+        <button type="submit"
+                class="rounded-md border border-stone-300 px-4 py-1.5 text-sm hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-beacon-500 dark:border-stone-700 dark:hover:bg-stone-800">Télécharger la sélection (ZIP)</button>
+      </form>
+    </div>
     <ul class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6" data-vault-grid>
       {% for document in documents %}
         <li data-vault-item="{{ document.slug }}"
             class="overflow-hidden rounded-lg border border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900">
+          {# Kept outside the link below: an interactive element cannot be nested in <a>. #}
+          <label class="flex items-center gap-2 px-3 py-1.5 text-xs text-stone-600 dark:text-stone-400" data-vault-select>
+            <input type="checkbox" name="document" value="{{ document.slug }}" form="vault-selection">
+            <span>Sélectionner<span class="sr-only"> « {{ document.title }} »</span></span>
+          </label>
           <a href="{% url 'documents:detail' document.slug %}" class="block hover:bg-stone-50 dark:hover:bg-stone-800">
             <div class="flex aspect-square items-center justify-center bg-stone-100 dark:bg-stone-800">
               {% include "documents/_document_preview.html" %}
