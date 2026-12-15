@@ -3,11 +3,13 @@
 /*
  * Scan only project templates and scripts (never .venv, node_modules or the admin).
  * Paths are relative to this file: theme/static_src/src/.
+ * A path with a wildcard must end with a file pattern: Tailwind does not descend into a directory
+ * matched by a glob.
  */
 @source "../../../templates";
-@source "../../../*/templates";
+@source "../../../*/templates/**/*.html";
 @source "../../../static/js";
-@source "../../../*/static/*/js";
+@source "../../../*/static/*/js/**/*.js";
 
 /* Dark mode follows the `.dark` class set on <html> by static/js/theme-init.js. */
 @custom-variant dark (&:where(.dark, .dark *));
