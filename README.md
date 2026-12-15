@@ -20,11 +20,23 @@ poetry env use python3.14
 poetry install
 poetry run python manage.py migrate
 poetry run python manage.py createsuperuser
-poetry run python manage.py runserver
+poetry run python manage.py tailwind install
 ```
 
 `manage.py` uses `config.settings.dev` by default; no environment variable is needed in
 development. Production variables are documented in [`.env.example`](.env.example).
+
+## Running the project
+
+```bash
+poetry run python manage.py tailwind dev
+```
+
+Starts the Django server on <http://127.0.0.1:8001/> and the Tailwind watcher together, through
+`honcho` and [`Procfile.tailwind`](Procfile.tailwind) (change the port there). `Ctrl+C` stops both.
+
+The watcher reacts to edited templates, not to newly created ones: after adding a template, save any
+existing template or restart the command.
 
 ## Checks
 
