@@ -31,9 +31,7 @@ def test_select_documents_ignores_blank_repeated_and_unknown_slugs():
     second = DocumentFactory(slug="second")
     DocumentFactory(slug="autre")
 
-    selected = selection.select_documents(
-        ["premier", "", "  ", "second", "premier", " second ", "inconnu"]
-    )
+    selected = selection.select_documents(["premier", "", "  ", "premier", " second ", "inconnu"])
 
     assert sorted(selected, key=lambda document: document.slug) == [first, second]
 

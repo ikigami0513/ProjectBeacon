@@ -1,5 +1,5 @@
 from django.apps import AppConfig
-from django.db.models.signals import post_delete, post_save, pre_save
+from django.db.models.signals import post_delete, post_save, pre_delete, pre_save
 
 
 class DocumentsConfig(AppConfig):
@@ -23,6 +23,11 @@ class DocumentsConfig(AppConfig):
             signals.cleanup_replaced_file,
             sender=document,
             dispatch_uid="documents.cleanup_replaced_file",
+        )
+        pre_delete.connect(
+            signals.remember_deleted_file,
+            sender=document,
+            dispatch_uid="documents.remember_deleted_file",
         )
         post_delete.connect(
             signals.cleanup_deleted_file,

@@ -5,6 +5,7 @@ import logging
 
 import pytest
 from django.contrib import admin
+from django.core import serializers
 from django.core.files.base import ContentFile
 from django.core.files.storage import FileSystemStorage, default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -290,10 +291,10 @@ def test_failing_cleanup_does_not_block_the_others(monkeypatch, caplog):
     second = DocumentFactory()
     real_cleanup = cleanup.delete_unreferenced_file
 
-    def flaky(name):
+    def flaky(name, *args):
         if name == first.file.name:
             raise RuntimeError("unexpected")
-        real_cleanup(name)
+        real_cleanup(name, *args)
 
     monkeypatch.setattr(cleanup, "delete_unreferenced_file", flaky)
 
@@ -362,15 +363,17 @@ def test_empty_name_deletes_nothing(django_capture_on_commit_callbacks):
     cleanup.delete_unreferenced_file("")  # No exception.
 
 
-def test_os_error_is_logged_and_thumbnails_still_deleted(
-    django_capture_on_commit_callbacks, monkeypatch, caplog
+@pytest.mark.parametrize("failing", ["original", "thumbnail"])
+def test_os_error_is_logged_and_the_rest_still_deleted(
+    django_capture_on_commit_callbacks, monkeypatch, caplog, failing
 ):
     document, thumbnail = _image_document()
     name = document.file.name
+    stuck, deleted = (name, thumbnail) if failing == "original" else (thumbnail, name)
     real_delete = FileSystemStorage.delete
 
     def failing_delete(storage, file_name):
-        if file_name == name:
+        if file_name == stuck:
             raise PermissionError("read-only")
         real_delete(storage, file_name)
 
@@ -382,6 +385,96 @@ def test_os_error_is_logged_and_thumbnails_still_deleted(
     ):
         document.delete()
 
-    assert _exists(name)
+    assert _exists(stuck)
+    assert not _exists(deleted)
+    # Exactly our own warning: Django would log an uncaught error itself, as an ERROR.
+    (record,) = caplog.records
+    assert (record.name, record.levelno) == (cleanup.__name__, logging.WARNING)
+    assert name in record.getMessage()
+
+
+# --- Stale and partial instances, fixtures -----------------------------------------------------
+
+
+def _replace_file(document: Document) -> tuple[str, str]:
+    """Replace the file of ``document``; returns the new file and thumbnail names."""
+    document.file = ContentFile(_png_bytes("blue"), name="nouvelle.png")
+    document.save()
+    thumbnail = get_or_create_thumbnail(document)
+    assert thumbnail
+    return document.file.name, thumbnail
+
+
+def test_saving_a_stale_instance_keeps_the_only_file_left(
+    django_capture_on_commit_callbacks, caplog
+):
+    document, _ = _image_document()
+    stale = Document.objects.get(pk=document.pk)
+    with django_capture_on_commit_callbacks(execute=True):
+        current, current_thumbnail = _replace_file(document)
+    assert not _exists(stale.file.name)
+
+    with (
+        caplog.at_level(logging.WARNING, logger=cleanup.__name__),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        stale.title = "Titre périmé"
+        stale.save()
+
+    assert _exists(current)
+    assert _exists(current_thumbnail)
+    assert any(current in record.getMessage() for record in caplog.records)
+
+
+def test_going_back_to_the_first_file_in_one_transaction(django_capture_on_commit_callbacks):
+    document, thumbnail = _image_document()
+    stale = Document.objects.get(pk=document.pk)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        abandoned, abandoned_thumbnail = _replace_file(document)
+        stale.save()
+
+    assert _exists(stale.file.name)
+    assert _exists(thumbnail)
+    assert not _exists(abandoned)
+    assert not _exists(abandoned_thumbnail)
+
+
+def test_deleting_a_stale_instance_removes_the_current_file(django_capture_on_commit_callbacks):
+    document, _ = _image_document()
+    stale = Document.objects.get(pk=document.pk)
+    with django_capture_on_commit_callbacks(execute=True):
+        current, current_thumbnail = _replace_file(document)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        stale.delete()
+
+    assert not _exists(current)
+    assert not _exists(current_thumbnail)
+
+
+def test_deleting_with_a_deferred_file_removes_it(django_capture_on_commit_callbacks):
+    document, thumbnail = _image_document()
+
+    with django_capture_on_commit_callbacks(execute=True):
+        Document.objects.defer("file").filter(pk=document.pk).delete()
+
+    assert not Document.objects.filter(pk=document.pk).exists()
+    assert not _exists(document.file.name)
     assert not _exists(thumbnail)
-    assert any(name in record.getMessage() for record in caplog.records)
+
+
+def test_loading_a_fixture_keeps_the_previous_file(django_capture_on_commit_callbacks):
+    document, thumbnail = _image_document()
+    old_name = document.file.name
+    # The replacement exists: only ``raw=True`` protects the previous file here.
+    document.file.name = default_storage.save("documents/fixture.txt", ContentFile(b"Fictif.\n"))
+    fixture = serializers.serialize("json", [document])
+
+    with django_capture_on_commit_callbacks(execute=True):
+        for deserialized in serializers.deserialize("json", fixture):
+            deserialized.save()
+
+    assert Document.objects.get(pk=document.pk).file.name == "documents/fixture.txt"
+    assert _exists(old_name)
+    assert _exists(thumbnail)
