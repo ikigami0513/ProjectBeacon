@@ -10,8 +10,8 @@ Découpage de `SPEC.md` en tickets atomiques, ordonnés selon le graphe de dépe
 
 ## État actuel
 
-- Dernier ticket terminé : **022 — Miniatures `documents`** (`documents/services/thumbnails.py` : `get_or_create_thumbnail(document)` renvoie le nom de stockage d'une miniature WebP 320 px rangée sous `thumbnails/<chemin source sans extension>-320.webp` sur le stockage par défaut, régénérée si absente, invalidée par le nom (nouveau `<uuid8>` au remplacement) ; SVG et non-images → `None` ; décodage limité à PNG/JPEG/WebP, orientation EXIF appliquée, EXIF supprimé, bombes de décompression (avertissement compris) et fichiers manquants/corrompus/tronqués → `None` + avertissement ; `delete_thumbnails(source_name)` existe mais **n'est encore appelé par personne** (branchement en 024))
-- Prochain ticket : **023 — Coffre en lecture `documents`** (autonome)
+- Dernier ticket terminé : **023 — Service des fichiers `documents`** (`documents/services/files.py` : `get_original(document, download=)` et `get_thumbnail(document)` renvoient un `ServedFile` (nom proposé `<slug>.<ext>`, type MIME, disposition, `ETag` HMAC du nom de stockage) ou lèvent `FileUnavailable` ; routes `documents:file` (`/documents/<slug>/file/`) et `documents:thumbnail` (`/documents/<slug>/thumbnail/`), `GET`/`HEAD` seulement, même réponse pour tous les rôles connectés (D-014) ; `inline` pour PNG/JPEG/WebP seulement, `?download=1` force `attachment` ; `Cache-Control: private, no-cache`, 304 sur `If-None-Match` ; la route `static()` de `MEDIA_URL` est supprimée, aucun média n'est plus servi hors de ces vues. Rappel 022 : `delete_thumbnails(source_name)` **n'est encore appelé par personne** (branchement en 025))
+- Prochain ticket : **024 — Coffre en lecture `documents`** (autonome)
 
 ---
 
@@ -30,8 +30,9 @@ Découpage de `SPEC.md` en tickets atomiques, ordonnés selon le graphe de dépe
 - [x] **020** `documents-models` — **A** — `DocumentTag`, `Document`, `document_upload_path`, slug unique, `file_size_bytes` et `mime_type` automatiques, `is_image`, validation des extensions.
 - [x] **021** `documents-zip-admin` — **A** — `services/exports.py::build_documents_zip` (collisions de noms), admin Unfold, action « Télécharger l'archive ZIP ».
 - [x] **022** `documents-thumbnails` — **A** — `services/thumbnails.py` (Pillow, cache régénérable, SVG exclu).
-- [ ] **023** `documents-vault-read` — **A** — `/documents/` en grille, filtre par tags, recherche, page de détail, téléchargement.
-- [ ] **024** `documents-vault-write` — **A** — upload rapide (auteurs), sélection multiple → ZIP.
+- [x] **023** `documents-files` — **A** — service authentifié de l'original et de la miniature par slug (`documents:file`, `documents:thumbnail`, D-014), suppression de la route `MEDIA_URL`.
+- [ ] **024** `documents-vault-read` — **A** — `/documents/` en grille (mode Auteur), filtre par tags, recherche, page de détail.
+- [ ] **025** `documents-vault-write` — **A** — upload rapide (auteurs), sélection multiple → ZIP, appel de `delete_thumbnails`.
 
 ## Phase 3 — `lore`
 
