@@ -227,7 +227,7 @@ def test_pagination_links_keep_query_and_every_tag(author_client):
     previous_page = _html(author_client.get(f"{LIST_URL}{next_href}"))
     assert len(_item_slugs(previous_page)) == 2
     (prev_href,) = _pagination_hrefs(previous_page)
-    assert parse_qs(urlsplit(prev_href).query)["tag"] == [carte.slug, croquis.slug]
+    assert parse_qs(urlsplit(prev_href).query) == {**params, "page": ["1"]}
 
 
 def test_single_page_has_no_pagination(author_client, document):

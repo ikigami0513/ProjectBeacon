@@ -7,7 +7,7 @@ views are guarded by :func:`documents.decorators.author_mode_required`.
 import re
 from collections.abc import Iterable
 
-from django.db.models import Q, QuerySet
+from django.db.models import Count, Q, QuerySet
 
 from documents.models import Document, DocumentTag
 
@@ -30,13 +30,23 @@ def search_documents(*, tag_slugs: Iterable[str] = (), query: str = "") -> Query
     only folds ASCII case, whereas Python's ``re`` (backing ``REGEXP``) also folds "É" to "é".
     Accents stay significant. An unknown tag slug simply yields no result.
 
-    Results are distinct without ``DISTINCT``: each tag filter joins on a unique slug and the
-    tag-name search goes through a ``pk__in`` subquery. Tags are prefetched so the number of
+    Both tag conditions go through a ``pk__in`` subquery, so results are distinct without
+    ``DISTINCT``. The tag filter counts the matching tags instead of adding one join per tag:
+    SQLite refuses more than 64 tables in a join. Tags are prefetched so the number of
     queries does not depend on the number of documents. ``Document.Meta.ordering`` is kept.
     """
     documents = Document.objects.prefetch_related("tags")
-    for slug in clean_tag_slugs(tag_slugs):
-        documents = documents.filter(tags__slug=slug)
+    slugs = clean_tag_slugs(tag_slugs)
+    if slugs:
+        carrying_all = (
+            Document.objects.filter(tags__slug__in=slugs)
+            .order_by()
+            .values("pk")
+            .annotate(matches=Count("tags"))
+            .filter(matches=len(slugs))
+            .values("pk")
+        )
+        documents = documents.filter(pk__in=carrying_all)
     query = query.strip()
     if query:
         pattern = re.escape(query)

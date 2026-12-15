@@ -81,6 +81,16 @@ def test_unknown_tag_gives_no_result():
     assert list(search_documents(tag_slugs=[carte.slug, "inconnue"])) == []
 
 
+def test_many_tags_do_not_hit_the_sqlite_join_limit():
+    tags = [DocumentTagFactory(name=f"Étiquette {n}") for n in range(70)]
+    slugs = [tag.slug for tag in tags]
+    every_tag = DocumentFactory(tags=tags)
+    DocumentFactory(tags=tags[:-1])
+
+    assert list(search_documents(tag_slugs=slugs)) == [every_tag]
+    assert list(search_documents(tag_slugs=[f"inconnue-{n}" for n in range(70)])) == []
+
+
 # --- Search ------------------------------------------------------------------------------------
 
 
@@ -122,6 +132,13 @@ def test_search_is_case_insensitive_beyond_ascii():
 
     assert _titles(search_documents(query="épée")) == ["Épée de légende"]
     assert _titles(search_documents(query="ÉPÉE")) == ["Épée de légende"]
+
+
+def test_search_in_notes_is_case_insensitive_beyond_ascii():
+    DocumentFactory(title="A", notes="Une ÉPÉE ancienne")
+    DocumentFactory(title="B", notes="Un bouclier")
+
+    assert _titles(search_documents(query="épée")) == ["A"]
 
 
 def test_search_keeps_accents_significant():
