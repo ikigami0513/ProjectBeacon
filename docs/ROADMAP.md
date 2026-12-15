@@ -11,8 +11,8 @@ Découpage de `SPEC.md` en tickets atomiques, ordonnés selon le graphe de dépe
 ## État actuel
 
 - Dernier ticket terminé : **024 — Coffre en lecture `documents`** (`documents:list` (`/documents/`, grille de 24 par page, `?tag=` répétable combiné en ET, `?q=` littéral via `iregex` + `re.escape` sur titre, `notes` et nom d'étiquette) et `documents:detail` (`/documents/<slug>/`, déclarée en dernier) ; accès **mode Auteur uniquement** via `documents/decorators.py::author_mode_required` (403 pour lecteur et « Aperçu Lecteur », avant toute recherche) ; sélecteurs dans `documents/services/vault.py` (`search_documents`, `clean_tag_slugs`, `list_tags`, `vault_document_queryset`) ; miniature `loading="lazy"` pour les seules `RASTER_EXTENSIONS`, badge d'extension sinon ; lien « Documents » de la barre actif en mode Auteur, absent en mode lecteur)
-- Avant-dernier : **023 — Service des fichiers `documents`** (`documents/services/files.py` : `get_original(document, download=)` et `get_thumbnail(document)` renvoient un `ServedFile` (nom proposé `<slug>.<ext>`, type MIME, disposition, `ETag` HMAC du nom de stockage) ou lèvent `FileUnavailable` ; routes `documents:file` (`/documents/<slug>/file/`) et `documents:thumbnail` (`/documents/<slug>/thumbnail/`), `GET`/`HEAD` seulement, même réponse pour tous les rôles connectés (D-014) ; `inline` pour PNG/JPEG/WebP seulement, `?download=1` force `attachment` ; `Cache-Control: private, no-cache`, 304 sur `If-None-Match` ; la route `static()` de `MEDIA_URL` est supprimée, aucun média n'est plus servi hors de ces vues. Rappel 022 : `delete_thumbnails(source_name)` **n'est encore appelé par personne** (branchement en 025))
-- Prochain ticket : **025 — Coffre en écriture `documents`** (autonome)
+- Avant-dernier : **023 — Service des fichiers `documents`** (`documents/services/files.py` : `get_original(document, download=)` et `get_thumbnail(document)` renvoient un `ServedFile` (nom proposé `<slug>.<ext>`, type MIME, disposition, `ETag` HMAC du nom de stockage) ou lèvent `FileUnavailable` ; routes `documents:file` (`/documents/<slug>/file/`) et `documents:thumbnail` (`/documents/<slug>/thumbnail/`), `GET`/`HEAD` seulement, même réponse pour tous les rôles connectés (D-014) ; `inline` pour PNG/JPEG/WebP seulement, `?download=1` force `attachment` ; `Cache-Control: private, no-cache`, 304 sur `If-None-Match` ; la route `static()` de `MEDIA_URL` est supprimée, aucun média n'est plus servi hors de ces vues. Rappel 022 : `delete_thumbnails(source_name)` **n'est encore appelé par personne** (branchement en 026))
+- Prochain ticket : **025 — Upload dans le coffre `documents`** (autonome)
 
 ---
 
@@ -33,7 +33,8 @@ Découpage de `SPEC.md` en tickets atomiques, ordonnés selon le graphe de dépe
 - [x] **022** `documents-thumbnails` — **A** — `services/thumbnails.py` (Pillow, cache régénérable, SVG exclu).
 - [x] **023** `documents-files` — **A** — service authentifié de l'original et de la miniature par slug (`documents:file`, `documents:thumbnail`, D-014), suppression de la route `MEDIA_URL`.
 - [x] **024** `documents-vault-read` — **A** — `/documents/` en grille (mode Auteur), filtre par tags, recherche, page de détail.
-- [ ] **025** `documents-vault-write` — **A** — upload rapide (auteurs), sélection multiple → ZIP, appel de `delete_thumbnails`. Routes fixes à **deux segments** (`/documents/new/upload/`) : `/documents/<slug>/` est une route attrape-tout déclarée en dernier.
+- [ ] **025** `documents-vault-upload` — **A** — upload rapide (mode Auteur, D-015) sous `/documents/new/upload/`. Les routes fixes ont **deux segments** : `/documents/<slug>/` est une route attrape-tout déclarée en dernier.
+- [ ] **026** `documents-vault-zip-cleanup` — **A** — sélection multiple → ZIP (`/documents/selection/zip/`), suppression de l'original et des miniatures (`delete_thumbnails`) à la suppression ou au remplacement d'un fichier (D-015).
 
 ## Phase 3 — `lore`
 

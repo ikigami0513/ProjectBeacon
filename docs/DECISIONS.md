@@ -226,6 +226,26 @@ dit pas si un lecteur voit le coffre.
 brouillon. Le choix « vue Django ou Caddy » du ticket 090 est tranché pour le coffre ; le service des
 tuiles de `cartography` reste à décider (063).
 
+## D-015 — Écriture dans le coffre et suppression des fichiers (2026-12-15)
+
+**Contexte.** `accounts/services/visibility.py` laisse ses droits d'écriture à un auteur en « Aperçu
+Lecteur », alors que D-014 lui ferme la grille et le détail. Par ailleurs, Django ne supprime pas du
+stockage le fichier d'un objet supprimé ou remplacé.
+
+**Décision.**
+- Toutes les pages du coffre suivent le **mode de consultation**, écriture comprise : un lecteur et un
+  auteur en « Aperçu Lecteur » reçoivent 403 (`documents/decorators.py::author_mode_required`). La
+  règle générale de `visibility.py` (l'écriture dépend du rôle) reste valable ailleurs, `/admin/`
+  compris ; chaque app qui s'en écarte le consigne ici.
+- L'upload depuis le coffre est limité à **50 Mo** par fichier. L'admin n'est pas limité.
+- Quand un document est supprimé ou que son fichier est remplacé, l'original **et** ses miniatures sont
+  supprimés du stockage, après validation de la transaction, y compris depuis l'admin et ses actions en
+  masse. Un fichier encore référencé par un autre document est conservé.
+
+**Conséquences.** La suppression est définitive : seule une sauvegarde de `media/` permet de revenir en
+arrière. Django n'applique la limite de 50 Mo qu'après réception du fichier ; une limite au niveau du
+serveur est à prévoir au ticket 090.
+
 ## À trancher plus tard
 - **Service des médias en production** (ticket 090) : WhiteNoise ne sert pas `media/`. Options : vue
   Django protégée par authentification, ou conteneur Caddy dans `docker-compose.yml`.
