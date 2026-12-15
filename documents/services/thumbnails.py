@@ -14,12 +14,13 @@ import io
 import logging
 import posixpath
 import re
+import struct
 import warnings
 from pathlib import PurePosixPath
 
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageOps
 
 from documents.models import IMAGE_EXTENSIONS, Document
 
@@ -36,8 +37,12 @@ RASTER_EXTENSIONS = IMAGE_EXTENSIONS - {"svg"}
 _ALLOWED_FORMATS = ("PNG", "JPEG", "WEBP")
 
 _THUMBNAIL_ERRORS = (
-    OSError,  # Includes FileNotFoundError and "image file is truncated".
-    UnidentifiedImageError,
+    OSError,  # Includes FileNotFoundError, UnidentifiedImageError and truncated images.
+    # Pillow also lets these escape on malformed or unusual files:
+    SyntaxError,  # Malformed EXIF block or PNG chunk.
+    ValueError,  # Oversized compressed PNG text chunk, truncated header.
+    TypeError,
+    struct.error,
     Image.DecompressionBombError,
     Image.DecompressionBombWarning,  # Raised as an error by the warning filter below.
 )

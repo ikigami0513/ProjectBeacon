@@ -6,7 +6,7 @@ import pytest
 from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from PIL import Image
+from PIL import Image, PngImagePlugin
 
 from documents.services import thumbnails
 from documents.services.thumbnails import (
@@ -329,6 +329,31 @@ def test_image_in_another_format_than_allowed_is_rejected(caplog):
     _assert_warned_and_nothing_created(caplog, "gif-deguise")
 
 
+def test_png_with_oversized_compressed_text_returns_none_with_warning(caplog):
+    info = PngImagePlugin.PngInfo()
+    info.add_itxt("XML:com.adobe.xmp", "a" * (PngImagePlugin.MAX_TEXT_CHUNK + 1), zip=True)
+    document = _image_document(data=_image_bytes("PNG", pnginfo=info), slug="texte-enorme")
+
+    with caplog.at_level(logging.WARNING, logger="documents.services.thumbnails"):
+        assert get_or_create_thumbnail(document) is None  # Pillow raises ValueError.
+
+    _assert_warned_and_nothing_created(caplog, "texte-enorme")
+
+
+@pytest.mark.parametrize(("filename", "fmt"), [("photo.webp", "WEBP"), ("photo.png", "PNG")])
+def test_malformed_exif_returns_none_with_warning(filename, fmt, caplog):
+    data = _image_bytes(fmt, exif=b"Exif\x00\x00not a TIFF header")
+    document = _image_document(filename, data, slug="exif-abime")
+
+    with caplog.at_level(logging.WARNING, logger="documents.services.thumbnails"):
+        assert get_or_create_thumbnail(document) is None  # Pillow raises SyntaxError.
+
+    _assert_warned_and_nothing_created(caplog, "exif-abime")
+
+
+# pyproject.toml turns RuntimeWarning (parent of DecompressionBombWarning) into an error: restore
+# the default behaviour so that this test proves the service handles the warning by itself.
+@pytest.mark.filterwarnings("default::PIL.Image.DecompressionBombWarning")
 @pytest.mark.parametrize(
     "size",
     [(15, 10), (40, 40)],  # 150 px: between 1x and 2x the limit (warning); 1600 px: beyond 2x.
