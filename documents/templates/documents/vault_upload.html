@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+
+{% block title %}Ajouter un document · Documents · ProjectBeacon{% endblock %}
+
+{% block content %}
+  <p class="text-sm">
+    <a href="{% url 'documents:list' %}" class="text-beacon-700 hover:underline dark:text-beacon-300">← Tous les documents</a>
+  </p>
+  <h1 class="mt-2 font-serif text-3xl font-semibold">Ajouter un document</h1>
+
+  <form method="post" action="{% url 'documents:upload' %}" enctype="multipart/form-data"
+        data-vault-upload-form
+        class="mt-6 max-w-2xl space-y-5 rounded-lg border border-stone-200 bg-white p-6 dark:border-stone-800 dark:bg-stone-900">
+    {% csrf_token %}
+
+    {% if form.errors %}
+      <div role="alert" data-form-errors
+           class="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+        <p>Le document n'a pas été ajouté : corrigez les erreurs ci-dessous, puis choisissez à nouveau le fichier.</p>
+        {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+      </div>
+    {% endif %}
+
+    {% for field in form %}
+      {% if field.name == "tags" %}
+        <fieldset {% if field.aria_describedby %}aria-describedby="{{ field.aria_describedby }}"{% endif %} data-field="tags">
+          <legend class="text-sm font-medium">{{ field.label|capfirst }}</legend>
+          <div class="mt-2 flex flex-wrap gap-2">
+            {% for checkbox in field %}
+              <label for="{{ checkbox.id_for_label }}"
+                     class="inline-flex items-center gap-1.5 rounded-full border border-stone-300 px-3 py-0.5 text-sm dark:border-stone-700">
+                {{ checkbox.tag }} {{ checkbox.choice_label }}
+              </label>
+            {% empty %}
+              <p class="text-sm text-stone-500 dark:text-stone-400" data-no-tags>Aucune étiquette n'existe pour le moment.</p>
+            {% endfor %}
+          </div>
+          {% if field.help_text %}
+            <p id="{{ field.auto_id }}_helptext" class="mt-1 text-xs text-stone-500 dark:text-stone-400">{{ field.help_text }}</p>
+          {% endif %}
+          {% if field.errors %}
+            <ul id="{{ field.auto_id }}_error" class="mt-1 text-sm text-red-700 dark:text-red-300" data-field-errors>
+              {% for error in field.errors %}<li>{{ error }}</li>{% endfor %}
+            </ul>
+          {% endif %}
+        </fieldset>
+      {% else %}
+        <div data-field="{{ field.name }}">
+          <label for="{{ field.id_for_label }}" class="block text-sm font-medium">{{ field.label|capfirst }}{% if field.field.required %} <span aria-hidden="true">*</span>{% endif %}</label>
+          <div class="mt-1 [&_input]:w-full [&_input]:rounded-md [&_input]:border [&_input]:border-stone-300 [&_input]:bg-white [&_input]:px-3 [&_input]:py-1.5 [&_input]:text-sm [&_textarea]:w-full [&_textarea]:rounded-md [&_textarea]:border [&_textarea]:border-stone-300 [&_textarea]:bg-white [&_textarea]:px-3 [&_textarea]:py-1.5 [&_textarea]:text-sm dark:[&_input]:border-stone-700 dark:[&_input]:bg-stone-950 dark:[&_textarea]:border-stone-700 dark:[&_textarea]:bg-stone-950 [&_[aria-invalid=true]]:border-red-500 dark:[&_[aria-invalid=true]]:border-red-400">
+            {{ field }}
+          </div>
+          {% if field.help_text %}
+            <p id="{{ field.auto_id }}_helptext" class="mt-1 text-xs text-stone-500 dark:text-stone-400">{{ field.help_text }}</p>
+          {% endif %}
+          {% if field.errors %}
+            <ul id="{{ field.auto_id }}_error" class="mt-1 text-sm text-red-700 dark:text-red-300" data-field-errors>
+              {% for error in field.errors %}<li>{{ error }}</li>{% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+      {% endif %}
+    {% endfor %}
+
+    <div class="flex flex-wrap gap-3">
+      <button type="submit"
+              class="rounded-md bg-beacon-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-beacon-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-beacon-500 dark:bg-beacon-500 dark:text-stone-950 dark:hover:bg-beacon-300">Ajouter le document</button>
+      <a href="{% url 'documents:list' %}"
+         class="rounded-md border border-stone-300 px-4 py-1.5 text-sm hover:bg-stone-100 dark:border-stone-700 dark:hover:bg-stone-800">Annuler</a>
+    </div>
+  </form>
+{% endblock %}
