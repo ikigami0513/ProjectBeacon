@@ -13,6 +13,7 @@ from django.urls import resolve, reverse
 
 from accounts.services.visibility import READER_PREVIEW_SESSION_KEY
 from accounts.tests.factories import UserFactory
+from documents.forms import DocumentUploadForm
 from documents.models import Document
 from documents.services import vault_write
 from documents.tests.factories import DocumentFactory, DocumentTagFactory
@@ -55,6 +56,13 @@ def _request(client, method: str):
     return client.get(UPLOAD_URL)
 
 
+def _upload_form(page: str) -> str:
+    """The upload form only: the navbar forms have their own CSRF token."""
+    match = re.search(r"<form[^>]*data-vault-upload-form.*?</form>", page, re.S)
+    assert match, "no upload form"
+    return match.group(0)
+
+
 def _field_errors(page: str, field: str) -> str:
     match = re.search(rf'<ul id="id_{field}_error"[^>]*>(.*?)</ul>', page, re.S)
     assert match, f"no error list for {field}"
@@ -81,12 +89,16 @@ def test_author_gets_the_form(author_client):
     response = author_client.get(UPLOAD_URL)
 
     assert response.status_code == 200
-    page = response.content.decode()
-    assert 'enctype="multipart/form-data"' in page
-    assert 'name="csrfmiddlewaretoken"' in page
+    form = _upload_form(response.content.decode())
+    assert 'enctype="multipart/form-data"' in form
+    assert 'name="csrfmiddlewaretoken"' in form
     for field in ("title", "file", "notes"):
-        assert f'<label for="id_{field}"' in page
-    assert "Taille maximale : 50 Mo." in page
+        assert f'<label for="id_{field}"' in form
+    assert "Taille maximale : 50 Mo." in form
+
+
+def test_form_exposes_only_the_expected_fields():
+    assert list(DocumentUploadForm().fields) == ["title", "file", "tags", "notes"]
 
 
 def test_author_head_is_allowed(author_client):
@@ -282,22 +294,45 @@ def test_script_is_escaped_when_redisplayed(author_client):
     _assert_nothing_created()
 
 
+def test_markup_in_file_extension_is_escaped_in_the_error(author_client):
+    """The extension error quotes a part of the client's file name."""
+    markup = "<img src=x onerror=alert(1)>"
+
+    response = author_client.post(UPLOAD_URL, _payload(file=_upload(name=f"fictif.{markup}")))
+
+    page = response.content.decode()
+    assert "&lt;img src=x onerror=alert(1)&gt;" in _field_errors(page, "file")
+    assert markup not in page
+    _assert_nothing_created()
+
+
+def test_markup_in_tag_name_is_escaped(author_client):
+    DocumentTagFactory(name=XSS)
+
+    page = author_client.get(UPLOAD_URL).content.decode()
+
+    assert XSS not in page
+    assert ESCAPED_XSS in _upload_form(page)
+
+
 def test_service_validation_error_is_shown_on_the_form(author_client, monkeypatch):
     def failing_create(**kwargs):
-        raise ValidationError("Erreur fictive du service.")
+        raise ValidationError(f"Erreur fictive du service. {XSS}")
 
     monkeypatch.setattr(vault_write_views, "create_document", failing_create)
 
     response = author_client.post(UPLOAD_URL, _payload())
 
     assert response.status_code == 200
-    assert "Erreur fictive du service." in response.content.decode()
+    page = response.content.decode()
+    assert f"Erreur fictive du service. {ESCAPED_XSS}" in page
+    assert XSS not in page
     _assert_nothing_created()
 
 
 def test_upload_page_has_no_inline_javascript(author_client):
     page = author_client.get(UPLOAD_URL).content.decode()
-    form = re.search(r"<form[^>]*data-vault-upload-form.*?</form>", page, re.S).group(0)
+    form = _upload_form(page)
 
     assert "<script" not in form
     assert not re.search(r"\son[a-z]+=", form)

@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.files.storage import FileSystemStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from accounts.tests.factories import UserFactory
@@ -135,6 +136,23 @@ def test_size_limit_is_enforced_without_the_form(monkeypatch):
 
     document = _create(file=_upload(data=b"x" * 8))
     assert document.file_size_bytes == 8
+
+
+def test_failure_before_file_write_deletes_nothing(monkeypatch):
+    """Until the file is written, its name is still the client's one: never delete that path."""
+    deleted = []
+
+    def failing_storage_save(self, *args, **kwargs):
+        raise OSError("disk failure")
+
+    monkeypatch.setattr(FileSystemStorage, "save", failing_storage_save)
+    monkeypatch.setattr(FileSystemStorage, "delete", lambda self, name: deleted.append(name))
+
+    with pytest.raises(OSError, match="disk failure"):
+        _create()
+
+    assert deleted == []
+    assert not Document.objects.exists()
 
 
 def test_failure_after_file_write_leaves_no_file_and_no_document(monkeypatch):
