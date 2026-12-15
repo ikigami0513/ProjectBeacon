@@ -208,6 +208,24 @@ les lecteurs staff : `accounts/tests/test_admin.py` (`test_admin_uses_beacon_sit
 argument ; l'étendre aux routes à arguments (valeurs factices par convertisseur, la redirection
 ayant lieu avant la vue) est à prévoir quand `lore` ajoutera ses premières pages.
 
+## D-014 — Service des fichiers du coffre et visibilité (2026-12-15)
+
+**Contexte.** D-012 interdit les médias publics. `Document` n'a pas de statut canon et `SPEC.md` ne
+dit pas si un lecteur voit le coffre.
+
+**Décision.**
+- Les fichiers du coffre ne sont servis que par des vues Django authentifiées, par slug, en
+  développement comme en production. `media/` n'est jamais exposé directement.
+- Original et miniature sont accessibles à tout utilisateur connecté : les fiches `CANON` les
+  affichent aux lecteurs.
+- La grille et la page de détail sont réservées au mode Auteur. Un lecteur ou un auteur en « Aperçu
+  Lecteur » n'y a pas accès et ne voit jamais `Document.notes`.
+- Seules les images PNG, JPEG et WebP s'affichent en ligne ; tout le reste est téléchargé.
+
+**Conséquences.** Risque accepté : un lecteur qui devine un slug peut ouvrir un fichier lié à un
+brouillon. Le choix « vue Django ou Caddy » du ticket 090 est tranché pour le coffre ; le service des
+tuiles de `cartography` reste à décider (063).
+
 ## À trancher plus tard
 - **Service des médias en production** (ticket 090) : WhiteNoise ne sert pas `media/`. Options : vue
   Django protégée par authentification, ou conteneur Caddy dans `docker-compose.yml`.
