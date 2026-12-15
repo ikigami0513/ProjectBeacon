@@ -1,0 +1,14 @@
+{% comment %}
+Thumbnail for raster images only; a badge with the extension otherwise (SVG, PDF, TXT, MD).
+An unreadable image gets a 404 thumbnail: the alt text is enough, no onerror (D-011).
+Expects: document, raster_extensions.
+{% endcomment %}
+{% if document.extension in raster_extensions %}
+  <img src="{% url 'documents:thumbnail' document.slug %}"
+       alt="Aperçu de {{ document.title }}"
+       loading="lazy"
+       class="h-full w-full object-contain">
+{% else %}
+  <span data-file-badge
+        class="rounded-md bg-stone-200 px-3 py-1 font-mono text-sm font-semibold uppercase tracking-wide text-stone-700 dark:bg-stone-700 dark:text-stone-200">{{ document.extension|default:"?" }}</span>
+{% endif %}

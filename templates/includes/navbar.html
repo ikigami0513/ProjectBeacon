@@ -16,7 +16,14 @@
         <li><a href="#" aria-disabled="true" class="text-stone-500 dark:text-stone-400">Chronologie</a></li>
         <li><a href="#" aria-disabled="true" class="text-stone-500 dark:text-stone-400">Cartes</a></li>
         <li><a href="#" aria-disabled="true" class="text-stone-500 dark:text-stone-400">Langues</a></li>
-        <li><a href="#" aria-disabled="true" class="text-stone-500 dark:text-stone-400">Documents</a></li>
+        {# The vault is author-mode only (D-014): no link for readers nor in "Aperçu Lecteur". #}
+        {% if not is_reader_view %}
+          <li>
+            <a href="{% url 'documents:list' %}" data-nav-documents
+               class="hover:text-beacon-600 dark:hover:text-beacon-300"
+               {% if request.resolver_match.namespace == 'documents' %}aria-current="page"{% endif %}>Documents</a>
+          </li>
+        {% endif %}
         {% if can_access_admin %}
           <li>
             <a href="{% url 'admin:index' %}" class="hover:text-beacon-600 dark:hover:text-beacon-300">Admin</a>
