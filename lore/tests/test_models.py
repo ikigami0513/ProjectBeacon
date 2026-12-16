@@ -114,6 +114,20 @@ def test_slug_generated_from_name(model, _fallback):
 
 
 @pytest.mark.parametrize(("model", "_fallback"), SLUGGED_MODELS)
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("Cœur fictif", "coeur-fictif"),
+        ("ŒUVRE FICTIVE", "oeuvre-fictive"),
+        ("Præfet fictif", "praefet-fictif"),
+        ("Æther fictif", "aether-fictif"),
+    ],
+)
+def test_slug_spells_out_ligatures(model, _fallback, name, expected):
+    assert model.objects.create(name=name).slug == expected
+
+
+@pytest.mark.parametrize(("model", "_fallback"), SLUGGED_MODELS)
 def test_provided_slug_is_kept(model, _fallback):
     assert model.objects.create(name="Nom fictif", slug="mon-slug").slug == "mon-slug"
 
@@ -146,12 +160,36 @@ def test_slug_is_kept_on_rename(model, _fallback):
 
 
 @pytest.mark.parametrize(("model", "_fallback"), SLUGGED_MODELS)
-def test_long_name_slug_fits_max_length(model, _fallback):
-    model.objects.create(name="a" * 80)
-    other = model.objects.create(name="A" * 80)
+def test_cleared_slug_is_regenerated_without_suffix(model, _fallback):
+    """The instance must not collide with its own row."""
+    instance = model.objects.create(name="Nom fictif")
+    instance.slug = ""
+    instance.save()
 
-    assert len(other.slug) <= 90
-    assert other.slug.endswith("-2")
+    instance.refresh_from_db()
+    assert instance.slug == "nom-fictif"
+
+
+@pytest.mark.parametrize(("model", "_fallback"), SLUGGED_MODELS)
+def test_long_name_slug_fits_max_length(model, _fallback):
+    """80 characters may expand past 90 once slugified (``œ`` gives two letters)."""
+    first = model.objects.create(name="œ" * 80)
+    second = model.objects.create(name="Œ" * 80)
+
+    assert first.slug == "oe" * 45
+    assert second.slug == "oe" * 44 + "-2"
+
+
+# --------------------------------------------------------------------------------------------
+# EntityCategory sort order
+# --------------------------------------------------------------------------------------------
+
+
+def test_negative_sort_order_is_refused():
+    with pytest.raises(ValidationError) as excinfo:
+        EntityCategoryFactory.build(sort_order=-1).full_clean()
+
+    assert "sort_order" in excinfo.value.message_dict
 
 
 # --------------------------------------------------------------------------------------------

@@ -98,3 +98,60 @@ def test_create_relation_type(staff_author_client):
     relation_type = RelationType.objects.get()
     assert relation_type.inverse_name == "Allié fictif de"
     assert relation_type.is_hierarchical is False
+
+
+def test_sort_order_is_editable_from_the_category_list(staff_author_client):
+    first = EntityCategoryFactory(name="Alpha", sort_order=0)
+    second = EntityCategoryFactory(name="Bêta", sort_order=1)
+
+    response = staff_author_client.post(
+        reverse("admin:lore_entitycategory_changelist"),
+        {
+            "form-TOTAL_FORMS": 2,
+            "form-INITIAL_FORMS": 2,
+            "form-0-id": first.pk,
+            "form-0-sort_order": 5,
+            # Not an editable column: must be ignored.
+            "form-0-name": "Nom injecté",
+            "form-1-id": second.pk,
+            "form-1-sort_order": 1,
+            "_save": "Enregistrer",
+        },
+    )
+
+    assert response.status_code == 302
+    assert list(EntityCategory.objects.values_list("name", "sort_order")) == [
+        ("Bêta", 1),
+        ("Alpha", 5),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("factory", "url_name"),
+    [
+        (EntityCategoryFactory, "admin:lore_entitycategory_changelist"),
+        (EntityTagFactory, "admin:lore_entitytag_changelist"),
+        (RelationTypeFactory, "admin:lore_relationtype_changelist"),
+    ],
+)
+def test_admin_search_matches_name(staff_author_client, factory, url_name):
+    # Accented on purpose: the slug ("foret-fictive") must not be what matches.
+    expected = factory(name="Forêt fictive")
+    factory(name="Gamma fictif")
+
+    response = staff_author_client.get(reverse(url_name), {"q": "Forêt"})
+
+    assert list(response.context["cl"].queryset) == [expected]
+
+
+def test_relation_types_can_be_filtered_by_hierarchical(staff_author_client):
+    expected = RelationTypeFactory(is_hierarchical=True)
+    RelationTypeFactory(is_hierarchical=False)
+
+    response = staff_author_client.get(
+        reverse("admin:lore_relationtype_changelist"), {"is_hierarchical__exact": "1"}
+    )
+
+    changelist = response.context["cl"]
+    assert changelist.has_filters
+    assert list(changelist.queryset) == [expected]

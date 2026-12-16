@@ -11,6 +11,9 @@ from django.utils.text import slugify
 
 DEFAULT_COLOR = "#64748b"
 
+# ``slugify()`` silently drops these letters, which have no Unicode decomposition.
+_LIGATURES = str.maketrans({"œ": "oe", "Œ": "OE", "æ": "ae", "Æ": "AE"})
+
 hex_color_validator = RegexValidator(
     regex=r"^#[0-9A-Fa-f]{6}\Z",
     message="Saisir une couleur hexadécimale au format #RRGGBB (ex. #64748b).",
@@ -21,11 +24,11 @@ hex_color_validator = RegexValidator(
 def _unique_slug(instance: models.Model, source: str, fallback: str) -> str:
     """Slugify ``source`` and append ``-2``, ``-3``… until no other row uses the slug.
 
-    Copy of ``documents.models._unique_slug``: ``lore`` must not import a private helper of
-    another app.
+    Adapted from ``documents.models._unique_slug`` (``lore`` must not import a private helper of
+    another app), with ``œ`` and ``æ`` spelled out: "Cœur" gives ``coeur``, not ``cur``.
     """
     max_length = instance._meta.get_field("slug").max_length
-    base = slugify(source)[:max_length].strip("-") or fallback
+    base = slugify(source.translate(_LIGATURES))[:max_length].strip("-") or fallback
     others = type(instance)._default_manager.exclude(pk=instance.pk)
     candidate, counter = base, 1
     while others.filter(slug=candidate).exists():
