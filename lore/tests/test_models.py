@@ -14,6 +14,10 @@ from lore.models import (
     EntityRelation,
     EntityTag,
     RelationType,
+    Work,
+    WorkAppearance,
+    WorkMedium,
+    WorkStatus,
 )
 from lore.tests.factories import (
     EntityCategoryFactory,
@@ -21,6 +25,8 @@ from lore.tests.factories import (
     EntityRelationFactory,
     EntityTagFactory,
     RelationTypeFactory,
+    WorkAppearanceFactory,
+    WorkFactory,
 )
 
 pytestmark = pytest.mark.django_db
@@ -719,3 +725,208 @@ def test_entity_relation_reverse_accessors():
     assert list(relation.source.outgoing_relations.all()) == [relation]
     assert list(relation.target.incoming_relations.all()) == [relation]
     assert not relation.source.incoming_relations.exists()
+
+
+# --------------------------------------------------------------------------------------------
+# Work
+# --------------------------------------------------------------------------------------------
+
+
+def test_work_medium_and_status_choices_in_order():
+    assert WorkMedium.choices == [
+        ("VIDEO_GAME", "Jeu vidéo"),
+        ("NOVEL", "Roman"),
+        ("SHORT_STORY", "Nouvelle"),
+        ("COMIC", "BD / Manga"),
+        ("TABLETOP", "Jeu de rôle / Plateau"),
+        ("OTHER", "Autre"),
+    ]
+    assert WorkStatus.choices == [
+        ("CONCEPT", "Concept"),
+        ("IN_PROGRESS", "En cours"),
+        ("COMPLETED", "Terminée"),
+        ("ARCHIVED", "Archivée"),
+    ]
+
+
+def test_work_field_definitions():
+    meta = Work._meta
+    title, slug = meta.get_field("title"), meta.get_field("slug")
+    medium, status = meta.get_field("medium"), meta.get_field("status")
+    cover = meta.get_field("cover_document")
+
+    assert (title.max_length, title.unique) == (150, True)
+    assert isinstance(slug, models.SlugField)
+    assert (slug.max_length, slug.unique) == (160, True)
+    assert (medium.max_length, medium.choices, medium.default) == (
+        30,
+        WorkMedium.choices,
+        WorkMedium.VIDEO_GAME,
+    )
+    assert (status.max_length, status.choices, status.default) == (
+        20,
+        WorkStatus.choices,
+        WorkStatus.IN_PROGRESS,
+    )
+    assert isinstance(meta.get_field("summary"), models.TextField)
+    assert meta.get_field("summary").blank
+    assert cover.related_model is Document
+    assert cover.remote_field.on_delete is models.SET_NULL
+    assert (cover.null, cover.blank) == (True, True)
+    assert meta.get_field("created_at").auto_now_add
+    assert not any(field.name == "canon_status" for field in meta.get_fields())
+
+
+def test_work_verbose_names_and_labels_are_french():
+    meta = Work._meta
+
+    assert (meta.verbose_name, meta.verbose_name_plural) == ("œuvre", "œuvres")
+    labels = {
+        name: meta.get_field(name).verbose_name
+        for name in ("title", "slug", "medium", "status", "summary", "cover_document")
+    }
+    assert labels == {
+        "title": "titre",
+        "slug": "identifiant",
+        "medium": "support",
+        "status": "état",
+        "summary": "résumé",
+        "cover_document": "document de couverture",
+    }
+
+
+def test_work_defaults_str_and_ordering():
+    second = WorkFactory(title="Bêta fictive")
+    first = WorkFactory(title="Alpha fictive")
+
+    assert (first.medium, first.status) == (WorkMedium.VIDEO_GAME, WorkStatus.IN_PROGRESS)
+    assert str(first) == "Alpha fictive"
+    assert list(Work.objects.all()) == [first, second]
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [("Chroniques d'Émeraude", "chroniques-demeraude"), ("Cœur fictif", "coeur-fictif")],
+)
+def test_work_slug_generated_from_title(title, expected):
+    assert Work.objects.create(title=title).slug == expected
+
+
+def test_work_slug_is_unique_falls_back_and_is_kept():
+    first = Work.objects.create(title="東京")
+    second = Work.objects.create(title="Ωμέγα")
+    third = Work.objects.create(title="Titre fictif", slug="mon-slug")
+
+    assert (first.slug, second.slug, third.slug) == ("oeuvre", "oeuvre-2", "mon-slug")
+    third.title = "Autre titre"
+    third.save()
+    third.refresh_from_db()
+    assert third.slug == "mon-slug"
+
+
+def test_work_long_title_slug_fits_max_length():
+    first = Work.objects.create(title="œ" * 150)
+    second = Work.objects.create(title="Œ" * 150)
+
+    assert first.slug == "oe" * 80
+    assert second.slug == "oe" * 79 + "-2"
+
+
+def test_duplicate_work_title_is_refused():
+    WorkFactory(title="Titre fictif")
+
+    with pytest.raises(ValidationError) as excinfo:
+        Work(title="Titre fictif", slug="autre").full_clean()
+    assert "title" in excinfo.value.message_dict
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Work.objects.create(title="Titre fictif", slug="autre")
+
+
+def test_deleting_work_cover_document_sets_it_to_none():
+    work = WorkFactory(cover_document=DocumentFactory())
+
+    work.cover_document.delete()
+
+    work.refresh_from_db()
+    assert work.cover_document is None
+
+
+# --------------------------------------------------------------------------------------------
+# WorkAppearance
+# --------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("field_name", "model", "related_name", "label"),
+    [("work", Work, "appearances", "œuvre"), ("entity", Entity, "work_appearances", "fiche")],
+)
+def test_appearance_foreign_keys(field_name, model, related_name, label):
+    field = WorkAppearance._meta.get_field(field_name)
+
+    assert field.related_model is model
+    assert field.remote_field.on_delete is models.CASCADE
+    assert field.remote_field.related_name == related_name
+    assert (field.null, field.blank) == (False, False)
+    assert field.verbose_name == label
+
+
+def test_appearance_text_fields_and_french_labels():
+    meta = WorkAppearance._meta
+    role, notes = meta.get_field("role_label"), meta.get_field("work_notes_markdown")
+
+    assert isinstance(role, models.CharField)
+    assert (role.max_length, role.blank) == (100, True)
+    assert isinstance(notes, models.TextField)
+    assert notes.blank
+    assert "Visible des lecteurs" in notes.help_text
+    assert (meta.verbose_name, meta.verbose_name_plural) == ("apparition", "apparitions")
+    assert (role.verbose_name, notes.verbose_name) == ("rôle", "notes d'apparition (Markdown)")
+
+
+def test_appearance_unique_constraint_is_named():
+    (constraint,) = WorkAppearance._meta.constraints
+
+    assert isinstance(constraint, models.UniqueConstraint)
+    assert constraint.fields == ("work", "entity")
+    assert constraint.name == "lore_workappearance_unique_work_entity"
+
+
+def test_appearance_str_names_entity_and_work():
+    appearance = WorkAppearanceFactory(entity__name="Alpha", work__title="Œuvre Bêta")
+
+    assert str(appearance) == "Alpha — Œuvre Bêta"
+
+
+def test_duplicate_appearance_is_refused_by_full_clean():
+    existing = WorkAppearanceFactory()
+
+    WorkAppearance(work=existing.work, entity=EntityFactory()).full_clean()
+    with pytest.raises(ValidationError) as excinfo:
+        WorkAppearance(work=existing.work, entity=existing.entity).full_clean()
+
+    assert excinfo.value.messages == ["Cette fiche apparaît déjà dans cette œuvre."]
+
+
+def test_duplicate_appearance_is_refused_by_database():
+    existing = WorkAppearanceFactory()
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        WorkAppearance.objects.create(work=existing.work, entity=existing.entity)
+
+
+@pytest.mark.parametrize("deleted", ["work", "entity"])
+def test_deleting_work_or_entity_deletes_its_appearances(deleted):
+    appearance = WorkAppearanceFactory()
+    kept = WorkAppearanceFactory()
+
+    getattr(appearance, deleted).delete()
+
+    assert list(WorkAppearance.objects.all()) == [kept]
+    assert Work.objects.count() == (1 if deleted == "work" else 2)
+
+
+def test_appearance_reverse_accessors():
+    appearance = WorkAppearanceFactory()
+
+    assert list(appearance.work.appearances.all()) == [appearance]
+    assert list(appearance.entity.work_appearances.all()) == [appearance]

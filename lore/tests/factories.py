@@ -3,7 +3,15 @@
 import factory
 
 from accounts.tests.factories import UserFactory
-from lore.models import Entity, EntityCategory, EntityRelation, EntityTag, RelationType
+from lore.models import (
+    Entity,
+    EntityCategory,
+    EntityRelation,
+    EntityTag,
+    RelationType,
+    Work,
+    WorkAppearance,
+)
 
 
 class EntityCategoryFactory(factory.django.DjangoModelFactory):
@@ -66,3 +74,22 @@ class EntityRelationFactory(factory.django.DjangoModelFactory):
     source = factory.SubFactory(EntityFactory)
     relation_type = factory.SubFactory(RelationTypeFactory)
     target = factory.SubFactory(EntityFactory)
+
+
+class WorkFactory(factory.django.DjangoModelFactory):
+    """Fictional work, without cover document by default."""
+
+    class Meta:
+        model = Work
+
+    title = factory.Sequence(lambda n: f"Œuvre fictive {n}")
+
+
+class WorkAppearanceFactory(factory.django.DjangoModelFactory):
+    """Fictional appearance of an entity in a work."""
+
+    class Meta:
+        model = WorkAppearance
+
+    work = factory.SubFactory(WorkFactory)
+    entity = factory.SubFactory(EntityFactory)

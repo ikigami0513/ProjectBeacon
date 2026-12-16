@@ -381,3 +381,115 @@ class EntityRelation(models.Model):
                     )
                 }
             )
+
+
+class WorkMedium(models.TextChoices):
+    VIDEO_GAME = "VIDEO_GAME", "Jeu vidéo"
+    NOVEL = "NOVEL", "Roman"
+    SHORT_STORY = "SHORT_STORY", "Nouvelle"
+    COMIC = "COMIC", "BD / Manga"
+    TABLETOP = "TABLETOP", "Jeu de rôle / Plateau"
+    OTHER = "OTHER", "Autre"
+
+
+class WorkStatus(models.TextChoices):
+    CONCEPT = "CONCEPT", "Concept"
+    IN_PROGRESS = "IN_PROGRESS", "En cours"
+    COMPLETED = "COMPLETED", "Terminée"
+    ARCHIVED = "ARCHIVED", "Archivée"
+
+
+class Work(models.Model):
+    """A creative work (game, novel…) set in the universe.
+
+    A work has no canon status: readers see every work, only the entities attached to it are
+    filtered. ``cover_document.notes`` is private (D-014): reader-facing code must load
+    appearances through ``lore.services.works``.
+    """
+
+    title = models.CharField("titre", max_length=150, unique=True)
+    slug = models.SlugField(
+        "identifiant",
+        max_length=160,
+        unique=True,
+        blank=True,
+        help_text="Laisser vide pour le générer à partir du titre.",
+    )
+    medium = models.CharField(
+        "support", max_length=30, choices=WorkMedium.choices, default=WorkMedium.VIDEO_GAME
+    )
+    status = models.CharField(
+        "état", max_length=20, choices=WorkStatus.choices, default=WorkStatus.IN_PROGRESS
+    )
+    summary = models.TextField("résumé", blank=True)
+    cover_document = models.ForeignKey(
+        "documents.Document",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="cover_for_works",
+        verbose_name="document de couverture",
+    )
+    created_at = models.DateTimeField("créée le", auto_now_add=True)
+
+    class Meta:
+        ordering = ["title"]
+        verbose_name = "œuvre"
+        verbose_name_plural = "œuvres"
+
+    def __str__(self) -> str:
+        return self.title
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = _unique_slug(self, self.title, fallback="oeuvre")
+        super().save(*args, **kwargs)
+
+
+DUPLICATE_APPEARANCE_MESSAGE = "Cette fiche apparaît déjà dans cette œuvre."
+
+
+class WorkAppearance(models.Model):
+    """Presence of an entity in a work, with its role and work-specific notes.
+
+    ``work_notes_markdown`` is shown to readers (D-016); only the entity's visibility matters.
+    Reader-facing code must go through ``lore.services.works``.
+    """
+
+    work = models.ForeignKey(
+        Work, on_delete=models.CASCADE, related_name="appearances", verbose_name="œuvre"
+    )
+    entity = models.ForeignKey(
+        Entity, on_delete=models.CASCADE, related_name="work_appearances", verbose_name="fiche"
+    )
+    role_label = models.CharField(
+        "rôle",
+        max_length=100,
+        blank=True,
+        help_text="Ex. « Lieu principal », « Antagoniste », « Mentionné uniquement ».",
+    )
+    work_notes_markdown = models.TextField(
+        "notes d'apparition (Markdown)",
+        blank=True,
+        help_text=(
+            "État ou rôle de la fiche dans cette œuvre, sans modifier sa fiche canon. "
+            "Visible des lecteurs : les remarques privées vont dans les notes d'auteur "
+            "de la fiche."
+        ),
+    )
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "apparition"
+        verbose_name_plural = "apparitions"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["work", "entity"],
+                name="lore_workappearance_unique_work_entity",
+                violation_error_message=DUPLICATE_APPEARANCE_MESSAGE,
+            )
+        ]
+
+    def __str__(self) -> str:
+        # Loads the work and the entity: for the author-only admin, never for reader-facing code.
+        return f"{self.entity} — {self.work}"
