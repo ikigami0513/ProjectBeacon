@@ -1,10 +1,12 @@
-"""Encyclopedia reference tables (SPEC.md §6.1).
+"""Encyclopedia reference tables and entities (SPEC.md §6.1).
 
 ``CanonStatus`` is defined here once and reused by ``timeline``, ``cartography`` and ``conlang``
 (D-002). No category, tag or relation type is created by migration or fixture (CLAUDE.md rule 5):
 the examples listed in the spec are entered manually after deployment.
 """
 
+from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
 from django.utils.text import slugify
@@ -143,3 +145,177 @@ class RelationType(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+def _clean_aliases(aliases, name: str) -> list[str]:
+    """Return ``aliases`` stripped of surrounding spaces, or raise a French ``ValidationError``.
+
+    Empty aliases, case-insensitive duplicates and an alias equal to ``name`` are refused.
+    """
+    if not isinstance(aliases, list):
+        raise ValidationError(
+            'Les alias doivent être une liste de textes (ex. ["Surnom"]).', code="invalid_type"
+        )
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    name_key = (name or "").strip().casefold()
+    for position, alias in enumerate(aliases, start=1):
+        if not isinstance(alias, str):
+            raise ValidationError(f"L'alias n° {position} doit être un texte.", code="invalid_item")
+        alias = alias.strip()
+        if not alias:
+            raise ValidationError(f"L'alias n° {position} est vide.", code="empty")
+        key = alias.casefold()
+        if name_key and key == name_key:
+            raise ValidationError(
+                f"L'alias « {alias} » est identique au nom de la fiche.", code="same_as_name"
+            )
+        if key in seen:
+            raise ValidationError(f"L'alias « {alias} » est en double.", code="duplicate")
+        seen.add(key)
+        cleaned.append(alias)
+    return cleaned
+
+
+def _validate_custom_attributes(attributes) -> None:
+    """Raise a French ``ValidationError`` unless ``attributes`` is ``[{"key": str, "value": str}]``.
+
+    The key must not be blank; the value may be empty (a template pre-fills empty values).
+    """
+    expected = 'Format attendu : [{"key": "Population", "value": "…"}].'
+    if not isinstance(attributes, list):
+        raise ValidationError(
+            f"Les attributs personnalisés doivent être une liste. {expected}", code="invalid_type"
+        )
+    for position, attribute in enumerate(attributes, start=1):
+        if not isinstance(attribute, dict) or set(attribute) != {"key", "value"}:
+            raise ValidationError(
+                f"L'attribut n° {position} doit avoir exactement une clé « key » et une clé "
+                f"« value ». {expected}",
+                code="invalid_item",
+            )
+        key, value = attribute["key"], attribute["value"]
+        if not isinstance(key, str) or not key.strip():
+            raise ValidationError(
+                f"Le nom (« key ») de l'attribut n° {position} doit être un texte non vide.",
+                code="invalid_key",
+            )
+        if not isinstance(value, str):
+            raise ValidationError(
+                f"La valeur (« value ») de l'attribut n° {position} doit être un texte.",
+                code="invalid_value",
+            )
+
+
+class Entity(models.Model):
+    """Universal lore entry (character, place, faction…).
+
+    ``author_notes`` are private: reader-facing code must go through ``lore.services.visibility``.
+    ``documents.Document`` is referenced by string and never written from here (CLAUDE.md rule 2).
+    """
+
+    name = models.CharField("nom", max_length=200, db_index=True)
+    slug = models.SlugField(
+        "identifiant",
+        max_length=210,
+        unique=True,
+        blank=True,
+        help_text="Laisser vide pour le générer à partir du nom.",
+    )
+    aliases = models.JSONField(
+        "alias",
+        default=list,
+        blank=True,
+        help_text=(
+            'Liste de noms alternatifs, titres ou surnoms (ex. ["Surnom", "Titre"]), '
+            "utilisés par la recherche et les liens [[…]]."
+        ),
+    )
+    category = models.ForeignKey(
+        EntityCategory,
+        on_delete=models.PROTECT,
+        related_name="entities",
+        verbose_name="catégorie",
+    )
+    tags = models.ManyToManyField(
+        EntityTag, blank=True, related_name="entities", verbose_name="étiquettes"
+    )
+    canon_status = models.CharField(
+        "statut canonique",
+        max_length=15,
+        choices=CanonStatus.choices,
+        default=CanonStatus.DRAFT,
+    )
+    summary = models.TextField(
+        "résumé",
+        blank=True,
+        help_text="Résumé court affiché dans les cartes, la recherche et les infobulles.",
+    )
+    body_markdown = models.TextField("contenu (Markdown)", blank=True)
+    author_notes = models.TextField(
+        "notes d'auteur",
+        blank=True,
+        help_text="Notes privées, jamais montrées en mode Lecteur.",
+    )
+    custom_attributes = models.JSONField(
+        "attributs personnalisés",
+        default=list,
+        blank=True,
+        help_text=(
+            'Paires clé/valeur ordonnées de l\'infoboîte : [{"key": "Population", "value": "…"}].'
+        ),
+    )
+    cover_document = models.ForeignKey(
+        "documents.Document",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="cover_for_entities",
+        verbose_name="document de couverture",
+    )
+    documents = models.ManyToManyField(
+        "documents.Document",
+        blank=True,
+        related_name="entities",
+        verbose_name="documents rattachés",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_entities",
+        verbose_name="créée par",
+    )
+    created_at = models.DateTimeField("créée le", auto_now_add=True)
+    updated_at = models.DateTimeField("modifiée le", auto_now=True)
+
+    class Meta:
+        ordering = ["name", "pk"]
+        verbose_name = "fiche"
+        verbose_name_plural = "fiches"
+
+    def __str__(self) -> str:
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = _unique_slug(self, self.name, fallback="fiche")
+        super().save(*args, **kwargs)
+
+    def clean(self):
+        super().clean()
+        # A JSON field cleared in a form arrives as ``None``, which the NOT NULL column refuses.
+        if self.aliases is None:
+            self.aliases = []
+        if self.custom_attributes is None:
+            self.custom_attributes = []
+        errors = {}
+        try:
+            self.aliases = _clean_aliases(self.aliases, self.name)
+        except ValidationError as error:
+            errors["aliases"] = error.error_list
+        try:
+            _validate_custom_attributes(self.custom_attributes)
+        except ValidationError as error:
+            errors["custom_attributes"] = error.error_list
+        if errors:
+            raise ValidationError(errors)

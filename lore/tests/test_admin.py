@@ -4,12 +4,20 @@ from django.urls import reverse
 from unfold.admin import ModelAdmin
 
 from accounts.tests.factories import UserFactory
-from lore.models import EntityCategory, EntityTag, RelationType
-from lore.tests.factories import EntityCategoryFactory, EntityTagFactory, RelationTypeFactory
+from documents.tests.factories import DocumentFactory
+from lore.models import CanonStatus, Entity, EntityCategory, EntityTag, RelationType
+from lore.tests.factories import (
+    EntityCategoryFactory,
+    EntityFactory,
+    EntityTagFactory,
+    RelationTypeFactory,
+)
 
 pytestmark = pytest.mark.django_db
 
 ADMIN_PAGES = [
+    "admin:lore_entity_changelist",
+    "admin:lore_entity_add",
     "admin:lore_entitycategory_changelist",
     "admin:lore_entitycategory_add",
     "admin:lore_entitytag_changelist",
@@ -25,15 +33,14 @@ def staff_author_client(client):
     return client
 
 
-@pytest.mark.parametrize("model", [EntityCategory, EntityTag, RelationType])
+@pytest.mark.parametrize("model", [Entity, EntityCategory, EntityTag, RelationType])
 def test_models_use_unfold_admin(model):
     assert isinstance(admin.site._registry[model], ModelAdmin)
 
 
 @pytest.mark.parametrize("url_name", ADMIN_PAGES)
 def test_admin_pages_render_for_staff_author(staff_author_client, url_name):
-    EntityCategoryFactory()
-    EntityTagFactory()
+    EntityFactory(tags=[EntityTagFactory()], documents=[DocumentFactory()])
     RelationTypeFactory()
 
     assert staff_author_client.get(reverse(url_name)).status_code == 200
@@ -54,6 +61,7 @@ def test_admin_app_section_is_french(staff_author_client):
 
     assert "Encyclopédie" in html
     assert "Types de relations" in html
+    assert "Fiches" in html
 
 
 def test_create_category_generates_slug(staff_author_client):
@@ -155,3 +163,158 @@ def test_relation_types_can_be_filtered_by_hierarchical(staff_author_client):
     changelist = response.context["cl"]
     assert changelist.has_filters
     assert list(changelist.queryset) == [expected]
+
+
+# --------------------------------------------------------------------------------------------
+# Entity
+# --------------------------------------------------------------------------------------------
+
+
+def entity_form_data(category, **overrides):
+    data = {
+        "name": "Fiche fictive",
+        "slug": "",
+        "aliases": "",
+        "category": category.pk,
+        "canon_status": CanonStatus.DRAFT,
+        "summary": "",
+        "body_markdown": "",
+        "custom_attributes": "",
+        "cover_document": "",
+        "author_notes": "Notes fictives.",
+    }
+    data.update(overrides)
+    return data
+
+
+def test_create_entity_sets_created_by_and_stores_empty_json(staff_author_client):
+    category = EntityCategoryFactory()
+
+    response = staff_author_client.post(
+        reverse("admin:lore_entity_add"), entity_form_data(category)
+    )
+
+    assert response.status_code == 302, response.context["adminform"].form.errors
+    entity = Entity.objects.get()
+    assert entity.created_by.username == "staff-author"
+    assert entity.slug == "fiche-fictive"
+    assert (entity.aliases, entity.custom_attributes) == ([], [])
+    assert entity.author_notes == "Notes fictives."
+
+
+def test_create_entity_with_json_null_stores_empty_lists(staff_author_client):
+    category = EntityCategoryFactory()
+
+    response = staff_author_client.post(
+        reverse("admin:lore_entity_add"),
+        entity_form_data(category, aliases="null", custom_attributes="null"),
+    )
+
+    assert response.status_code == 302, response.context["adminform"].form.errors
+    entity = Entity.objects.get()
+    assert (entity.aliases, entity.custom_attributes) == ([], [])
+
+
+def test_create_entity_with_relations_and_clean_aliases(staff_author_client):
+    category, tag, document = EntityCategoryFactory(), EntityTagFactory(), DocumentFactory()
+
+    response = staff_author_client.post(
+        reverse("admin:lore_entity_add"),
+        entity_form_data(
+            category,
+            aliases='["  Surnom fictif  "]',
+            custom_attributes='[{"key": "Population", "value": "Inconnue"}]',
+            canon_status=CanonStatus.CANON,
+            tags=[tag.pk],
+            documents=[document.pk],
+            cover_document=document.pk,
+        ),
+    )
+
+    assert response.status_code == 302, response.context["adminform"].form.errors
+    entity = Entity.objects.get()
+    assert entity.aliases == ["Surnom fictif"]
+    assert entity.custom_attributes == [{"key": "Population", "value": "Inconnue"}]
+    assert (list(entity.tags.all()), list(entity.documents.all())) == ([tag], [document])
+    assert entity.cover_document == document
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("aliases", '{"alias": "Surnom"}', "doivent être une liste"),
+        ("aliases", '["Surnom", "surnom "]', "en double"),
+        ("aliases", '["fiche FICTIVE"]', "identique au nom"),
+        ("custom_attributes", '{"key": "A", "value": "B"}', "doivent être une liste"),
+        ("custom_attributes", '[{"key": "A"}]', "exactement"),
+    ],
+)
+def test_invalid_json_shows_french_error(staff_author_client, field, value, message):
+    category = EntityCategoryFactory()
+
+    response = staff_author_client.post(
+        reverse("admin:lore_entity_add"), entity_form_data(category, **{field: value})
+    )
+
+    assert response.status_code == 200
+    errors = response.context["adminform"].form.errors[field]
+    assert any(message in error for error in errors), errors
+    assert not Entity.objects.exists()
+
+
+def test_change_by_another_author_keeps_created_by(staff_author_client):
+    creator = UserFactory(username="creator")
+    entity = EntityFactory(created_by=creator, aliases=["Surnom"])
+
+    response = staff_author_client.post(
+        reverse("admin:lore_entity_change", args=[entity.pk]),
+        entity_form_data(
+            entity.category,
+            name="Nom modifié",
+            slug=entity.slug,
+            aliases="",
+            created_by=UserFactory(username="intruder").pk,
+        ),
+    )
+
+    assert response.status_code == 302, response.context["adminform"].form.errors
+    entity.refresh_from_db()
+    assert entity.name == "Nom modifié"
+    assert entity.created_by == creator
+    assert entity.aliases == []
+
+
+def test_entity_admin_configuration():
+    model_admin = admin.site._registry[Entity]
+
+    assert model_admin.filter_horizontal == ("tags", "documents")
+    assert model_admin.list_filter == ("category", "canon_status", "tags")
+    assert "created_by" in model_admin.readonly_fields
+
+
+def test_entities_can_be_filtered_by_status_category_and_tag(staff_author_client):
+    tag = EntityTagFactory()
+    expected = EntityFactory(canon_status=CanonStatus.CANON, tags=[tag])
+    EntityFactory(canon_status=CanonStatus.CANON, category=expected.category)
+    EntityFactory(canon_status=CanonStatus.DRAFT, tags=[tag])
+
+    response = staff_author_client.get(
+        reverse("admin:lore_entity_changelist"),
+        {
+            "canon_status__exact": CanonStatus.CANON,
+            "category__id__exact": expected.category.pk,
+            "tags__id__exact": tag.pk,
+        },
+    )
+
+    changelist = response.context["cl"]
+    assert changelist.has_filters
+    assert list(changelist.queryset) == [expected]
+
+
+def test_admin_shows_every_status_to_authors(staff_author_client):
+    entities = [EntityFactory(canon_status=status) for status in CanonStatus.values]
+
+    response = staff_author_client.get(reverse("admin:lore_entity_changelist"))
+
+    assert set(response.context["cl"].queryset) == set(entities)

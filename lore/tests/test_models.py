@@ -1,11 +1,29 @@
 import pytest
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, models, transaction
+from django.db.models import ProtectedError
 
-from lore.models import CanonStatus, EntityCategory, EntityTag, RelationType
-from lore.tests.factories import EntityCategoryFactory, EntityTagFactory, RelationTypeFactory
+from accounts.tests.factories import UserFactory
+from documents.models import Document
+from documents.tests.factories import DocumentFactory
+from lore.models import CanonStatus, Entity, EntityCategory, EntityTag, RelationType
+from lore.tests.factories import (
+    EntityCategoryFactory,
+    EntityFactory,
+    EntityTagFactory,
+    RelationTypeFactory,
+)
 
 pytestmark = pytest.mark.django_db
+
+
+def build_entity(**kwargs) -> Entity:
+    """Unsaved entity whose foreign keys exist, so ``full_clean()`` only reports what is tested."""
+    kwargs.setdefault("category", EntityCategoryFactory())
+    kwargs.setdefault("created_by", UserFactory())
+    return EntityFactory.build(**kwargs)
+
 
 SLUGGED_MODELS = [(EntityCategory, "categorie"), (EntityTag, "etiquette")]
 ALL_MODELS = [EntityCategory, EntityTag, RelationType]
@@ -300,3 +318,251 @@ def test_relation_types_ordered_by_name():
         RelationTypeFactory(name=name)
 
     assert [r.name for r in RelationType.objects.all()] == ["Alpha", "Bêta", "Gamma"]
+
+
+# --------------------------------------------------------------------------------------------
+# Entity: fields, labels, deletion rules
+# --------------------------------------------------------------------------------------------
+
+
+def test_entity_field_definitions():
+    meta = Entity._meta
+    name, slug = meta.get_field("name"), meta.get_field("slug")
+    canon_status = meta.get_field("canon_status")
+
+    assert (name.max_length, name.db_index) == (200, True)
+    assert (slug.max_length, slug.unique, slug.blank) == (210, True, True)
+    assert (canon_status.max_length, canon_status.default) == (15, CanonStatus.DRAFT)
+    assert canon_status.choices == CanonStatus.choices
+    for field_name in ("aliases", "custom_attributes"):
+        field = meta.get_field(field_name)
+        assert (field.default, field.blank, field.null) == (list, True, False)
+    for field_name in ("summary", "body_markdown", "author_notes"):
+        assert meta.get_field(field_name).blank is True
+
+
+@pytest.mark.parametrize(
+    ("field_name", "model", "on_delete", "related_name", "null"),
+    [
+        ("category", EntityCategory, models.PROTECT, "entities", False),
+        ("cover_document", Document, models.SET_NULL, "cover_for_entities", True),
+        ("created_by", get_user_model(), models.PROTECT, "created_entities", False),
+    ],
+)
+def test_entity_foreign_keys(field_name, model, on_delete, related_name, null):
+    field = Entity._meta.get_field(field_name)
+
+    assert field.related_model is model
+    assert field.remote_field.on_delete is on_delete
+    assert field.remote_field.related_name == related_name
+    assert (field.null, field.blank) == (null, null)
+
+
+@pytest.mark.parametrize(("field_name", "model"), [("tags", EntityTag), ("documents", Document)])
+def test_entity_many_to_many(field_name, model):
+    field = Entity._meta.get_field(field_name)
+
+    assert field.related_model is model
+    assert field.remote_field.related_name == "entities"
+    assert field.blank is True
+
+
+def test_entity_verbose_names_and_labels_are_french():
+    meta = Entity._meta
+
+    assert (meta.verbose_name, meta.verbose_name_plural) == ("fiche", "fiches")
+    fields = [*meta.fields, *meta.many_to_many]
+    assert {field.name: field.verbose_name for field in fields} == {
+        "id": "ID",
+        "name": "nom",
+        "slug": "identifiant",
+        "aliases": "alias",
+        "category": "catégorie",
+        "tags": "étiquettes",
+        "canon_status": "statut canonique",
+        "summary": "résumé",
+        "body_markdown": "contenu (Markdown)",
+        "author_notes": "notes d'auteur",
+        "custom_attributes": "attributs personnalisés",
+        "cover_document": "document de couverture",
+        "documents": "documents rattachés",
+        "created_by": "créée par",
+        "created_at": "créée le",
+        "updated_at": "modifiée le",
+    }
+
+
+def test_entity_defaults_and_str():
+    entity = EntityFactory(name="Fiche fictive")
+
+    entity.refresh_from_db()
+    assert str(entity) == "Fiche fictive"
+    assert entity.canon_status == CanonStatus.DRAFT
+    assert (entity.aliases, entity.custom_attributes) == ([], [])
+    assert entity.created_at is not None
+    assert entity.updated_at is not None
+
+
+def test_deleting_used_category_is_protected():
+    entity = EntityFactory()
+
+    with pytest.raises(ProtectedError):
+        entity.category.delete()
+
+
+def test_deleting_creator_is_protected():
+    entity = EntityFactory()
+
+    with pytest.raises(ProtectedError):
+        entity.created_by.delete()
+
+
+def test_deleting_cover_document_sets_it_to_none():
+    document = DocumentFactory()
+    entity = EntityFactory(cover_document=document)
+
+    document.delete()
+
+    entity.refresh_from_db()
+    assert entity.cover_document is None
+
+
+def test_entity_documents_and_tags_reverse_relations():
+    document, tag = DocumentFactory(), EntityTagFactory()
+    entity = EntityFactory(documents=[document], tags=[tag])
+
+    assert list(document.entities.all()) == [entity]
+    assert list(tag.entities.all()) == [entity]
+
+
+def test_entities_ordered_by_name_then_pk():
+    first_beta = EntityFactory(name="Bêta")
+    alpha = EntityFactory(name="Alpha")
+    second_beta = EntityFactory(name="Bêta")
+
+    assert list(Entity.objects.all()) == [alpha, first_beta, second_beta]
+
+
+# --------------------------------------------------------------------------------------------
+# Entity: slug
+# --------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [("Cœur fictif", "coeur-fictif"), ("Forêt d'Émeraude", "foret-demeraude")],
+)
+def test_entity_slug_generated_from_name(name, expected):
+    assert EntityFactory(name=name).slug == expected
+
+
+def test_entity_slug_is_unique_and_falls_back():
+    first, second = EntityFactory(name="Doublon"), EntityFactory(name="DOUBLON")
+    non_latin, other = EntityFactory(name="東京"), EntityFactory(name="Ωμέγα")
+
+    assert (first.slug, second.slug) == ("doublon", "doublon-2")
+    assert (non_latin.slug, other.slug) == ("fiche", "fiche-2")
+
+
+def test_entity_provided_slug_is_kept():
+    assert EntityFactory(name="Nom fictif", slug="mon-slug").slug == "mon-slug"
+
+
+def test_entity_long_name_slug_fits_max_length():
+    entity = EntityFactory(name="œ" * 200)
+
+    assert entity.slug == "oe" * 105
+
+
+# --------------------------------------------------------------------------------------------
+# Entity: aliases
+# --------------------------------------------------------------------------------------------
+
+
+def test_valid_aliases_are_stripped():
+    entity = build_entity(name="Nom fictif", aliases=["  Surnom ", "Titre\t", "Autre surnom"])
+
+    entity.full_clean()
+
+    assert entity.aliases == ["Surnom", "Titre", "Autre surnom"]
+
+
+@pytest.mark.parametrize(
+    ("aliases", "message"),
+    [
+        ("Surnom", "doivent être une liste"),
+        ({"alias": "Surnom"}, "doivent être une liste"),
+        (["Surnom", 3], "n° 2 doit être un texte"),
+        (["Surnom", None], "n° 2 doit être un texte"),
+        (["Surnom", "   "], "n° 2 est vide"),
+        ([""], "n° 1 est vide"),
+        (["Surnom", "SURNOM"], "en double"),
+        (["Surnom", " surnom "], "en double"),
+        (["nom FICTIF"], "identique au nom"),
+        ([" Nom fictif "], "identique au nom"),
+    ],
+)
+def test_invalid_aliases_are_refused_in_french(aliases, message):
+    entity = build_entity(name="Nom fictif", aliases=aliases)
+
+    with pytest.raises(ValidationError) as excinfo:
+        entity.full_clean()
+
+    errors = excinfo.value.message_dict["aliases"]
+    assert any(message in error for error in errors), errors
+
+
+# --------------------------------------------------------------------------------------------
+# Entity: custom attributes
+# --------------------------------------------------------------------------------------------
+
+
+def test_valid_custom_attributes_are_accepted():
+    attributes = [{"key": "Population", "value": "Inconnue"}, {"key": "Climat", "value": ""}]
+    entity = build_entity(custom_attributes=attributes)
+
+    entity.full_clean()
+
+    assert entity.custom_attributes == attributes
+
+
+@pytest.mark.parametrize(
+    ("attributes", "message"),
+    [
+        ({"key": "Population", "value": "Inconnue"}, "doivent être une liste"),
+        ("Population", "doivent être une liste"),
+        (["Population"], "n° 1 doit avoir exactement"),
+        ([{"key": "Population"}], "n° 1 doit avoir exactement"),
+        ([{"value": "Inconnue"}], "n° 1 doit avoir exactement"),
+        ([{"key": "A", "value": "B", "extra": "C"}], "n° 1 doit avoir exactement"),
+        ([{"key": "A", "value": "B"}, {"key": 3, "value": "B"}], "attribut n° 2 doit être"),
+        ([{"key": "  ", "value": "B"}], "texte non vide"),
+        ([{"key": "Population", "value": 12}], "La valeur (« value »)"),
+        ([{"key": "Population", "value": None}], "La valeur (« value »)"),
+    ],
+)
+def test_invalid_custom_attributes_are_refused_in_french(attributes, message):
+    entity = build_entity(custom_attributes=attributes)
+
+    with pytest.raises(ValidationError) as excinfo:
+        entity.full_clean()
+
+    errors = excinfo.value.message_dict["custom_attributes"]
+    assert any(message in error for error in errors), errors
+
+
+def test_aliases_and_custom_attributes_errors_are_reported_together():
+    entity = build_entity(aliases="x", custom_attributes="y")
+
+    with pytest.raises(ValidationError) as excinfo:
+        entity.full_clean()
+
+    assert {"aliases", "custom_attributes"} <= set(excinfo.value.message_dict)
+
+
+def test_cleared_json_fields_become_empty_lists():
+    entity = build_entity(aliases=None, custom_attributes=None)
+
+    entity.full_clean()
+
+    assert (entity.aliases, entity.custom_attributes) == ([], [])

@@ -2,7 +2,8 @@
 
 import factory
 
-from lore.models import EntityCategory, EntityTag, RelationType
+from accounts.tests.factories import UserFactory
+from lore.models import Entity, EntityCategory, EntityTag, RelationType
 
 
 class EntityCategoryFactory(factory.django.DjangoModelFactory):
@@ -28,3 +29,29 @@ class RelationTypeFactory(factory.django.DjangoModelFactory):
 
     name = factory.Sequence(lambda n: f"Relation fictive {n}")
     inverse_name = factory.LazyAttribute(lambda relation: f"Inverse de {relation.name}")
+
+
+class EntityFactory(factory.django.DjangoModelFactory):
+    """Fictional entity, ``DRAFT`` by default.
+
+    Use ``EntityFactory(tags=[tag])`` or ``EntityFactory(documents=[document])`` to attach
+    related rows.
+    """
+
+    class Meta:
+        model = Entity
+        skip_postgeneration_save = True
+
+    name = factory.Sequence(lambda n: f"Fiche fictive {n}")
+    category = factory.SubFactory(EntityCategoryFactory)
+    created_by = factory.SubFactory(UserFactory)
+
+    @factory.post_generation
+    def tags(self, create, extracted, **kwargs):
+        if create and extracted:
+            self.tags.set(extracted)
+
+    @factory.post_generation
+    def documents(self, create, extracted, **kwargs):
+        if create and extracted:
+            self.documents.set(extracted)
