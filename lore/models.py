@@ -319,3 +319,57 @@ class Entity(models.Model):
             errors["custom_attributes"] = error.error_list
         if errors:
             raise ValidationError(errors)
+
+
+class EntityRelation(models.Model):
+    """Typed edge of the entity graph, read as ``relation_type.name`` from the source.
+
+    Reader-facing code must load the linked entities through ``lore.services.relations``, never
+    through ``select_related("source")`` / ``select_related("target")``.
+    """
+
+    source = models.ForeignKey(
+        Entity,
+        on_delete=models.CASCADE,
+        related_name="outgoing_relations",
+        verbose_name="fiche source",
+    )
+    relation_type = models.ForeignKey(
+        RelationType, on_delete=models.PROTECT, verbose_name="type de relation"
+    )
+    target = models.ForeignKey(
+        Entity,
+        on_delete=models.CASCADE,
+        related_name="incoming_relations",
+        verbose_name="fiche cible",
+    )
+    note = models.CharField(
+        "note",
+        max_length=255,
+        blank=True,
+        help_text="Nuance contextuelle (ex. « Depuis la chute du Premier Empire »).",
+    )
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "relation"
+        verbose_name_plural = "relations"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["source", "relation_type", "target"],
+                name="lore_entityrelation_unique_source_type_target",
+                violation_error_message="Cette relation existe déjà entre ces deux fiches.",
+            )
+        ]
+
+    def __str__(self) -> str:
+        # Loads both entities: for the author-only admin, never for reader-facing code.
+        return f"{self.source} — {self.relation_type} — {self.target}"
+
+    def clean(self):
+        super().clean()
+        # Both ids are ``None`` while the fields are still empty: that is not a self-relation.
+        if self.source_id is not None and self.source_id == self.target_id:
+            raise ValidationError(
+                {"target": "Une fiche ne peut pas être reliée à elle-même."}, code="self_relation"
+            )

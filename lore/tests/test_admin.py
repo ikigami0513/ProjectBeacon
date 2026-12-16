@@ -1,23 +1,36 @@
 import pytest
 from django.contrib import admin
 from django.urls import reverse
-from unfold.admin import ModelAdmin
+from unfold.admin import ModelAdmin, TabularInline
 
 from accounts.tests.factories import UserFactory
 from documents.tests.factories import DocumentFactory
-from lore.models import CanonStatus, Entity, EntityCategory, EntityTag, RelationType
+from lore.admin import OutgoingRelationInline
+from lore.models import (
+    CanonStatus,
+    Entity,
+    EntityCategory,
+    EntityRelation,
+    EntityTag,
+    RelationType,
+)
 from lore.tests.factories import (
     EntityCategoryFactory,
     EntityFactory,
+    EntityRelationFactory,
     EntityTagFactory,
     RelationTypeFactory,
 )
 
 pytestmark = pytest.mark.django_db
 
+INLINE_PREFIX = "outgoing_relations"
+
 ADMIN_PAGES = [
     "admin:lore_entity_changelist",
     "admin:lore_entity_add",
+    "admin:lore_entityrelation_changelist",
+    "admin:lore_entityrelation_add",
     "admin:lore_entitycategory_changelist",
     "admin:lore_entitycategory_add",
     "admin:lore_entitytag_changelist",
@@ -33,15 +46,15 @@ def staff_author_client(client):
     return client
 
 
-@pytest.mark.parametrize("model", [Entity, EntityCategory, EntityTag, RelationType])
+@pytest.mark.parametrize("model", [Entity, EntityCategory, EntityTag, RelationType, EntityRelation])
 def test_models_use_unfold_admin(model):
     assert isinstance(admin.site._registry[model], ModelAdmin)
 
 
 @pytest.mark.parametrize("url_name", ADMIN_PAGES)
 def test_admin_pages_render_for_staff_author(staff_author_client, url_name):
-    EntityFactory(tags=[EntityTagFactory()], documents=[DocumentFactory()])
-    RelationTypeFactory()
+    entity = EntityFactory(tags=[EntityTagFactory()], documents=[DocumentFactory()])
+    EntityRelationFactory(source=entity, note="Note fictive")
 
     assert staff_author_client.get(reverse(url_name)).status_code == 200
 
@@ -170,8 +183,26 @@ def test_relation_types_can_be_filtered_by_hierarchical(staff_author_client):
 # --------------------------------------------------------------------------------------------
 
 
-def entity_form_data(category, **overrides):
+def inline_data(*rows, initial=0):
+    """Management form and rows of the outgoing relations inline."""
     data = {
+        f"{INLINE_PREFIX}-TOTAL_FORMS": len(rows),
+        f"{INLINE_PREFIX}-INITIAL_FORMS": initial,
+        f"{INLINE_PREFIX}-MIN_NUM_FORMS": 0,
+        f"{INLINE_PREFIX}-MAX_NUM_FORMS": 1000,
+    }
+    for index, row in enumerate(rows):
+        data.update({f"{INLINE_PREFIX}-{index}-{key}": value for key, value in row.items()})
+    return data
+
+
+def relation_row(relation_type, target, note=""):
+    return {"relation_type": relation_type.pk, "target": target.pk, "note": note}
+
+
+def entity_form_data(category, *relation_rows, **overrides):
+    data = {
+        **inline_data(*relation_rows),
         "name": "Fiche fictive",
         "slug": "",
         "aliases": "",
@@ -318,3 +349,213 @@ def test_admin_shows_every_status_to_authors(staff_author_client):
     response = staff_author_client.get(reverse("admin:lore_entity_changelist"))
 
     assert set(response.context["cl"].queryset) == set(entities)
+
+
+# --------------------------------------------------------------------------------------------
+# EntityRelation: inline on the entity form
+# --------------------------------------------------------------------------------------------
+
+
+def inline_errors(response):
+    """Every error of the inline formset (forms and non-form), flattened."""
+    (formset,) = [wrapper.formset for wrapper in response.context["inline_admin_formsets"]]
+    errors = list(formset.non_form_errors())
+    for form_errors in formset.errors:
+        for messages in form_errors.values():
+            errors.extend(messages)
+    return errors
+
+
+def test_entity_admin_has_a_single_outgoing_relation_inline():
+    model_admin = admin.site._registry[Entity]
+
+    assert model_admin.inlines == (OutgoingRelationInline,)
+    assert issubclass(OutgoingRelationInline, TabularInline)
+    assert OutgoingRelationInline.model is EntityRelation
+    assert OutgoingRelationInline.fk_name == "source"
+    assert OutgoingRelationInline.extra == 0
+    assert OutgoingRelationInline.autocomplete_fields == ("target",)
+
+
+def test_entity_change_form_renders_the_inline(staff_author_client):
+    relation = EntityRelationFactory(note="Note fictive de relation")
+
+    response = staff_author_client.get(
+        reverse("admin:lore_entity_change", args=[relation.source.pk])
+    )
+
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert "Relations sortantes" in html or "relations sortantes" in html
+    assert "Note fictive de relation" in html
+
+
+def test_create_entity_with_outgoing_relations(staff_author_client):
+    category, relation_type = EntityCategoryFactory(), RelationTypeFactory()
+    first, second = EntityFactory(), EntityFactory()
+
+    response = staff_author_client.post(
+        reverse("admin:lore_entity_add"),
+        entity_form_data(
+            category,
+            relation_row(relation_type, first, note="Note fictive"),
+            relation_row(relation_type, second),
+        ),
+    )
+
+    assert response.status_code == 302, inline_errors(response)
+    entity = Entity.objects.get(name="Fiche fictive")
+    assert set(entity.outgoing_relations.values_list("relation_type", "target", "note")) == {
+        (relation_type.pk, first.pk, "Note fictive"),
+        (relation_type.pk, second.pk, ""),
+    }
+
+
+def test_duplicate_rows_are_refused_when_creating_an_entity(staff_author_client):
+    category, relation_type, target = (
+        EntityCategoryFactory(),
+        RelationTypeFactory(),
+        EntityFactory(),
+    )
+    row = relation_row(relation_type, target)
+
+    response = staff_author_client.post(
+        reverse("admin:lore_entity_add"), entity_form_data(category, row, row)
+    )
+
+    assert response.status_code == 200
+    assert inline_errors(response)
+    assert not Entity.objects.filter(name="Fiche fictive").exists()
+    assert not EntityRelation.objects.exists()
+
+
+def change_entity(client, entity, *rows, initial=0):
+    data = entity_form_data(entity.category, name=entity.name, slug=entity.slug)
+    data.update(inline_data(*rows, initial=initial))
+    return client.post(reverse("admin:lore_entity_change", args=[entity.pk]), data)
+
+
+def test_self_relation_is_refused_in_the_inline(staff_author_client):
+    entity = EntityFactory()
+
+    response = change_entity(
+        staff_author_client, entity, relation_row(RelationTypeFactory(), entity)
+    )
+
+    assert response.status_code == 200
+    assert "Une fiche ne peut pas être reliée à elle-même." in inline_errors(response)
+    assert not EntityRelation.objects.exists()
+
+
+def test_duplicate_of_a_stored_relation_is_refused_in_the_inline(staff_author_client):
+    existing = EntityRelationFactory()
+    stored_row = {"id": existing.pk, **relation_row(existing.relation_type, existing.target)}
+
+    response = change_entity(
+        staff_author_client,
+        existing.source,
+        stored_row,
+        relation_row(existing.relation_type, existing.target),
+        initial=1,
+    )
+
+    assert response.status_code == 200
+    assert inline_errors(response)
+    assert EntityRelation.objects.count() == 1
+
+
+def test_new_duplicate_row_is_refused_in_the_inline(staff_author_client):
+    existing = EntityRelationFactory()
+
+    response = change_entity(
+        staff_author_client, existing.source, relation_row(existing.relation_type, existing.target)
+    )
+
+    assert response.status_code == 200
+    assert "Cette relation existe déjà entre ces deux fiches." in inline_errors(response)
+    assert EntityRelation.objects.count() == 1
+
+
+# --------------------------------------------------------------------------------------------
+# EntityRelation: dedicated admin
+# --------------------------------------------------------------------------------------------
+
+
+def test_entity_relation_admin_configuration():
+    model_admin = admin.site._registry[EntityRelation]
+
+    assert model_admin.autocomplete_fields == ("source", "target")
+    assert model_admin.search_fields == ("source__name", "target__name")
+    assert model_admin.list_filter == ("relation_type",)
+
+
+@pytest.mark.parametrize("side", ["source", "target"])
+def test_relations_can_be_searched_by_either_entity_name(staff_author_client, side):
+    expected = EntityRelationFactory(**{f"{side}__name": "Forêt fictive"})
+    EntityRelationFactory()
+
+    response = staff_author_client.get(
+        reverse("admin:lore_entityrelation_changelist"), {"q": "Forêt"}
+    )
+
+    assert list(response.context["cl"].queryset) == [expected]
+
+
+def test_relations_can_be_filtered_by_type(staff_author_client):
+    expected = EntityRelationFactory()
+    EntityRelationFactory()
+
+    response = staff_author_client.get(
+        reverse("admin:lore_entityrelation_changelist"),
+        {"relation_type__id__exact": expected.relation_type.pk},
+    )
+
+    changelist = response.context["cl"]
+    assert changelist.has_filters
+    assert list(changelist.queryset) == [expected]
+
+
+def test_relation_list_shows_every_status_to_authors(staff_author_client):
+    relations = [
+        EntityRelationFactory(
+            source__canon_status=status, target__canon_status=status, source__name=f"S {status}"
+        )
+        for status in CanonStatus.values
+    ]
+
+    response = staff_author_client.get(reverse("admin:lore_entityrelation_changelist"))
+
+    assert set(response.context["cl"].queryset) == set(relations)
+    assert "S DRAFT" in response.content.decode()
+
+
+def test_create_relation_from_the_dedicated_admin(staff_author_client):
+    source, target, relation_type = EntityFactory(), EntityFactory(), RelationTypeFactory()
+
+    response = staff_author_client.post(
+        reverse("admin:lore_entityrelation_add"),
+        {"source": source.pk, "relation_type": relation_type.pk, "target": target.pk, "note": ""},
+    )
+
+    assert response.status_code == 302, response.context["adminform"].form.errors
+    assert EntityRelation.objects.get().target == target
+
+
+@pytest.mark.parametrize("case", ["self", "duplicate"])
+def test_dedicated_admin_refuses_invalid_relations(staff_author_client, case):
+    existing = EntityRelationFactory()
+    target = existing.source if case == "self" else existing.target
+
+    response = staff_author_client.post(
+        reverse("admin:lore_entityrelation_add"),
+        {
+            "source": existing.source.pk,
+            "relation_type": existing.relation_type.pk,
+            "target": target.pk,
+            "note": "",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.context["adminform"].form.errors
+    assert EntityRelation.objects.count() == 1

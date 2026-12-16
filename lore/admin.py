@@ -4,9 +4,9 @@ The admin is author-only, so ``EntityAdmin`` shows every status and the author n
 """
 
 from django.contrib import admin
-from unfold.admin import ModelAdmin
+from unfold.admin import ModelAdmin, TabularInline
 
-from lore.models import Entity, EntityCategory, EntityTag, RelationType
+from lore.models import Entity, EntityCategory, EntityRelation, EntityTag, RelationType
 
 
 @admin.register(EntityCategory)
@@ -29,6 +29,21 @@ class RelationTypeAdmin(ModelAdmin):
     search_fields = ("name", "inverse_name")
 
 
+class OutgoingRelationInline(TabularInline):
+    """Relations whose source is the edited entity.
+
+    Incoming relations are consulted in ``EntityRelationAdmin`` (search by the entity's name).
+    """
+
+    model = EntityRelation
+    fk_name = "source"
+    extra = 0
+    fields = ("relation_type", "target", "note")
+    autocomplete_fields = ("target",)
+    verbose_name = "relation sortante"
+    verbose_name_plural = "relations sortantes"
+
+
 @admin.register(Entity)
 class EntityAdmin(ModelAdmin):
     list_display = ("name", "slug", "category", "canon_status", "updated_at", "created_by")
@@ -37,6 +52,7 @@ class EntityAdmin(ModelAdmin):
     search_fields = ("name", "slug", "summary")
     filter_horizontal = ("tags", "documents")
     readonly_fields = ("created_by", "created_at", "updated_at")
+    inlines = (OutgoingRelationInline,)
     fieldsets = (
         (None, {"fields": ("name", "slug", "aliases", "category", "tags", "canon_status")}),
         ("Contenu", {"fields": ("summary", "body_markdown", "custom_attributes")}),
@@ -50,3 +66,14 @@ class EntityAdmin(ModelAdmin):
         if not change:
             obj.created_by = request.user
         super().save_model(request, obj, form, change)
+
+
+@admin.register(EntityRelation)
+class EntityRelationAdmin(ModelAdmin):
+    """Every relation, incoming ones included: search by the name of either entity."""
+
+    list_display = ("source", "relation_type", "target", "note")
+    list_filter = ("relation_type",)
+    list_select_related = ("source", "relation_type", "target")
+    search_fields = ("source__name", "target__name")
+    autocomplete_fields = ("source", "target")

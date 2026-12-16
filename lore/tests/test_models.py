@@ -7,10 +7,18 @@ from django.db.models import ProtectedError
 from accounts.tests.factories import UserFactory
 from documents.models import Document
 from documents.tests.factories import DocumentFactory
-from lore.models import CanonStatus, Entity, EntityCategory, EntityTag, RelationType
+from lore.models import (
+    CanonStatus,
+    Entity,
+    EntityCategory,
+    EntityRelation,
+    EntityTag,
+    RelationType,
+)
 from lore.tests.factories import (
     EntityCategoryFactory,
     EntityFactory,
+    EntityRelationFactory,
     EntityTagFactory,
     RelationTypeFactory,
 )
@@ -566,3 +574,148 @@ def test_cleared_json_fields_become_empty_lists():
     entity.full_clean()
 
     assert (entity.aliases, entity.custom_attributes) == ([], [])
+
+
+# --------------------------------------------------------------------------------------------
+# EntityRelation
+# --------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("field_name", "model", "on_delete", "related_name"),
+    [
+        ("source", Entity, models.CASCADE, "outgoing_relations"),
+        ("target", Entity, models.CASCADE, "incoming_relations"),
+        ("relation_type", RelationType, models.PROTECT, None),
+    ],
+)
+def test_relation_foreign_keys(field_name, model, on_delete, related_name):
+    field = EntityRelation._meta.get_field(field_name)
+
+    assert field.related_model is model
+    assert field.remote_field.on_delete is on_delete
+    assert field.remote_field.related_name == related_name
+    assert (field.null, field.blank) == (False, False)
+
+
+def test_relation_note_field_and_french_labels():
+    meta = EntityRelation._meta
+    note = meta.get_field("note")
+
+    assert isinstance(note, models.CharField)
+    assert (note.max_length, note.blank, note.null) == (255, True, False)
+    assert (meta.verbose_name, meta.verbose_name_plural) == ("relation", "relations")
+    assert {name: meta.get_field(name).verbose_name for name in ("source", "target")} == {
+        "source": "fiche source",
+        "target": "fiche cible",
+    }
+    assert meta.get_field("relation_type").verbose_name == "type de relation"
+
+
+def test_relation_unique_constraint_is_named():
+    (constraint,) = EntityRelation._meta.constraints
+
+    assert isinstance(constraint, models.UniqueConstraint)
+    assert constraint.fields == ("source", "relation_type", "target")
+    assert constraint.name == "lore_entityrelation_unique_source_type_target"
+
+
+def test_relation_str_names_both_entities_and_type():
+    relation = EntityRelationFactory(
+        source__name="Alpha", target__name="Bêta", relation_type__name="Situé fictif dans"
+    )
+
+    assert str(relation) == "Alpha — Situé fictif dans — Bêta"
+
+
+def test_valid_relation_passes_full_clean():
+    EntityRelation(
+        source=EntityFactory(), target=EntityFactory(), relation_type=RelationTypeFactory()
+    ).full_clean()
+
+
+def test_self_relation_is_refused_in_french():
+    entity = EntityFactory()
+    relation = EntityRelation(source=entity, target=entity, relation_type=RelationTypeFactory())
+
+    with pytest.raises(ValidationError) as excinfo:
+        relation.full_clean()
+
+    assert excinfo.value.message_dict["target"] == [
+        "Une fiche ne peut pas être reliée à elle-même."
+    ]
+
+
+def test_empty_source_and_target_are_not_a_self_relation():
+    relation = EntityRelation(relation_type=RelationTypeFactory())
+
+    with pytest.raises(ValidationError) as excinfo:
+        relation.full_clean()
+
+    messages = excinfo.value.message_dict
+    assert {"source", "target"} <= set(messages)
+    assert not any("elle-même" in error for errors in messages.values() for error in errors)
+
+
+def test_empty_source_and_target_pass_clean():
+    EntityRelation(relation_type=RelationTypeFactory()).clean()
+
+
+def test_duplicate_relation_is_refused_by_full_clean():
+    existing = EntityRelationFactory()
+    duplicate = EntityRelation(
+        source=existing.source, relation_type=existing.relation_type, target=existing.target
+    )
+
+    with pytest.raises(ValidationError) as excinfo:
+        duplicate.full_clean()
+
+    assert "Cette relation existe déjà entre ces deux fiches." in excinfo.value.messages
+
+
+def test_duplicate_relation_is_refused_by_database():
+    existing = EntityRelationFactory()
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        EntityRelation.objects.create(
+            source=existing.source, relation_type=existing.relation_type, target=existing.target
+        )
+
+
+def test_same_pair_with_another_type_or_direction_is_allowed():
+    existing = EntityRelationFactory()
+
+    EntityRelationFactory(
+        source=existing.source, target=existing.target, relation_type=RelationTypeFactory()
+    )
+    EntityRelationFactory(
+        source=existing.target, target=existing.source, relation_type=existing.relation_type
+    )
+
+    assert EntityRelation.objects.count() == 3
+
+
+def test_deleting_an_entity_deletes_its_relations_both_ways():
+    entity = EntityFactory()
+    EntityRelationFactory(source=entity)
+    EntityRelationFactory(target=entity)
+    kept = EntityRelationFactory()
+
+    entity.delete()
+
+    assert list(EntityRelation.objects.all()) == [kept]
+
+
+def test_deleting_used_relation_type_is_protected():
+    relation = EntityRelationFactory()
+
+    with pytest.raises(ProtectedError):
+        relation.relation_type.delete()
+
+
+def test_entity_relation_reverse_accessors():
+    relation = EntityRelationFactory()
+
+    assert list(relation.source.outgoing_relations.all()) == [relation]
+    assert list(relation.target.incoming_relations.all()) == [relation]
+    assert not relation.source.incoming_relations.exists()

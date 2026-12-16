@@ -3,7 +3,7 @@
 import factory
 
 from accounts.tests.factories import UserFactory
-from lore.models import Entity, EntityCategory, EntityTag, RelationType
+from lore.models import Entity, EntityCategory, EntityRelation, EntityTag, RelationType
 
 
 class EntityCategoryFactory(factory.django.DjangoModelFactory):
@@ -55,3 +55,14 @@ class EntityFactory(factory.django.DjangoModelFactory):
     def documents(self, create, extracted, **kwargs):
         if create and extracted:
             self.documents.set(extracted)
+
+
+class EntityRelationFactory(factory.django.DjangoModelFactory):
+    """Fictional relation between two distinct entities."""
+
+    class Meta:
+        model = EntityRelation
+
+    source = factory.SubFactory(EntityFactory)
+    relation_type = factory.SubFactory(RelationTypeFactory)
+    target = factory.SubFactory(EntityFactory)
