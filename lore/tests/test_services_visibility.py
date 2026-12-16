@@ -108,6 +108,23 @@ def test_foreign_keys_stay_readable_in_reader_modes(mode, django_assert_num_quer
         assert entity.summary == expected.summary
 
 
+@pytest.mark.parametrize("mode", READER_MODES)
+def test_reading_cover_document_notes_in_reader_modes_raises(mode):
+    cover = DocumentFactory(notes=NOTES)
+    EntityFactory(canon_status=CanonStatus.CANON, cover_document=cover)
+
+    entity = entity_queryset_for(make_request(**READER_MODES[mode])).get()
+
+    with pytest.raises(FieldFetchBlocked):
+        _ = entity.cover_document.notes
+
+
+def test_author_reads_cover_document_notes_normally():
+    EntityFactory(cover_document=DocumentFactory(notes=NOTES))
+
+    assert entity_queryset_for(make_request()).get().cover_document.notes == NOTES
+
+
 def test_missing_cover_document_is_readable_in_reader_view():
     EntityFactory(canon_status=CanonStatus.CANON, cover_document=None)
 
