@@ -22,7 +22,8 @@ def entities_in_work(
     """Restrict ``queryset`` to the visible entities appearing in ``work``.
 
     ``work=None`` means the whole universe: only the visibility filter applies. The subquery
-    keeps each entity once, whatever the joins already present in ``queryset``.
+    adds no duplicates; those already produced by joins in ``queryset`` are the caller's to remove
+    (``distinct()``).
     """
     if work is not None:
         queryset = queryset.filter(
