@@ -29,6 +29,13 @@
 * [ ] Migrations générées et cohérentes (si les modèles ont évolué).
 * [ ] Aucune régression sur la suite complète existante.
 
+## Points de revue
+*Pour la revue (`/review-ticket NNN`), pas du périmètre supplémentaire : l'agent n'a rien à implémenter ici. 3 à 6 points propres à ce ticket ; les vérifications communes sont déjà dans le skill.*
+* **Risque principal** : *ce qui coûterait le plus cher en cas d'erreur (perte de données, fuite vers un lecteur, champ à migrer…).*
+* **Cas limites** : *les 2 ou 3 situations les plus susceptibles de casser.*
+* **Mutations** : *les règles dont la suppression doit faire échouer un test.*
+* **Rendu** : *les pages à capturer, ou « aucun ».*
+
 ## Vérifications attendues avant de terminer
 * `poetry run python manage.py check`
 * `poetry run python manage.py makemigrations --check --dry-run`
