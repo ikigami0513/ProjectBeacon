@@ -246,6 +246,16 @@ stockage le fichier d'un objet supprimé ou remplacé.
 arrière. Django n'applique la limite de 50 Mo qu'après réception du fichier ; une limite au niveau du
 serveur est à prévoir au ticket 090.
 
+## D-016 — Notes d'apparition visibles des lecteurs (2026-12-16)
+
+**Contexte.** `SPEC.md` §6.1 ne dit pas si `WorkAppearance.work_notes_markdown` est privé.
+
+**Décision.** Ce champ est visible des lecteurs : il décrit l'état ou le rôle de la fiche dans une
+œuvre. Les remarques privées vont dans `Entity.author_notes`.
+
+**Conséquences.** Seule la visibilité de la fiche compte : les apparitions d'une fiche non `CANON`
+restent masquées aux lecteurs. Le rendu passe par le moteur Markdown, comme le reste.
+
 ## À trancher plus tard
 - **Service des médias en production** (ticket 090) : WhiteNoise ne sert pas `media/`. Options : vue
   Django protégée par authentification, ou conteneur Caddy dans `docker-compose.yml`.
