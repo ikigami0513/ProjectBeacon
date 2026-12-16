@@ -131,10 +131,11 @@ def test_non_symmetric_pair_both_ways_gives_two_groups(member_of):
 
 def test_two_types_with_the_same_label_stay_two_groups():
     hero = canon("Héros")
-    first = RelationTypeFactory(name="Lié fictif à", inverse_name="Lien A")
-    second = RelationTypeFactory(name="Autre type", inverse_name="Lié fictif à")
-    EntityRelationFactory(source=hero, target=canon("Alpha"), relation_type=first)
-    EntityRelationFactory(source=canon("Bêta"), target=hero, relation_type=second)
+    first = RelationTypeFactory(name="Autre type", inverse_name="Lié fictif à")
+    second = RelationTypeFactory(name="Lié fictif à", inverse_name="Lien A")
+    # ``second`` is met first (outgoing relations are read first): only the sort puts it last.
+    EntityRelationFactory(source=hero, target=canon("Alpha"), relation_type=second)
+    EntityRelationFactory(source=canon("Bêta"), target=hero, relation_type=first)
 
     groups = grouped_relations(hero, reader_view=False)
 

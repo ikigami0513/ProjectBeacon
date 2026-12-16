@@ -4,9 +4,17 @@ The admin is author-only, so ``EntityAdmin`` shows every status and the author n
 """
 
 from django.contrib import admin
+from django.forms.models import BaseInlineFormSet
 from unfold.admin import ModelAdmin, TabularInline
 
-from lore.models import Entity, EntityCategory, EntityRelation, EntityTag, RelationType
+from lore.models import (
+    DUPLICATE_RELATION_MESSAGE,
+    Entity,
+    EntityCategory,
+    EntityRelation,
+    EntityTag,
+    RelationType,
+)
 
 
 @admin.register(EntityCategory)
@@ -29,6 +37,12 @@ class RelationTypeAdmin(ModelAdmin):
     search_fields = ("name", "inverse_name")
 
 
+class OutgoingRelationFormSet(BaseInlineFormSet):
+    def get_unique_error_message(self, unique_check):
+        # Django's default message shows the technical field names.
+        return DUPLICATE_RELATION_MESSAGE
+
+
 class OutgoingRelationInline(TabularInline):
     """Relations whose source is the edited entity.
 
@@ -36,12 +50,17 @@ class OutgoingRelationInline(TabularInline):
     """
 
     model = EntityRelation
+    formset = OutgoingRelationFormSet
     fk_name = "source"
     extra = 0
     fields = ("relation_type", "target", "note")
     autocomplete_fields = ("target",)
     verbose_name = "relation sortante"
     verbose_name_plural = "relations sortantes"
+
+    def get_queryset(self, request):
+        # ``EntityRelation.__str__``, shown above each row, reads all three. Author-only admin.
+        return super().get_queryset(request).select_related("source", "relation_type", "target")
 
 
 @admin.register(Entity)

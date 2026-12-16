@@ -6,7 +6,9 @@ through ``select_related("source")`` / ``select_related("target")``, which would
 ``relation_type`` (always preloaded: ``FETCH_RAISE`` propagates to relations reached from an entity
 loaded in reader view). The ``note`` of a relation is not private and is shown to readers.
 
-In reader view, a starting entity that is not ``CANON`` has no relations and no breadcrumb.
+In reader view, a starting entity that is not ``CANON`` has no relations and no breadcrumb. Its
+status is read from the instance, without a query: views must pass an entity freshly loaded through
+:func:`lore.services.visibility.entity_queryset_for`, never one kept from an earlier request.
 """
 
 from dataclasses import dataclass

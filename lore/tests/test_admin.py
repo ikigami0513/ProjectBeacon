@@ -1,5 +1,7 @@
 import pytest
 from django.contrib import admin
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from unfold.admin import ModelAdmin, TabularInline
 
@@ -390,6 +392,19 @@ def test_entity_change_form_renders_the_inline(staff_author_client):
     assert "Note fictive de relation" in html
 
 
+def test_inline_rows_do_not_reload_their_relations(staff_author_client):
+    def captured_queries(count):
+        entity = EntityFactory()
+        for _ in range(count):
+            EntityRelationFactory(source=entity)
+        with CaptureQueriesContext(connection) as queries:
+            staff_author_client.get(reverse("admin:lore_entity_change", args=[entity.pk]))
+        return len(queries)
+
+    # Two per row remain, both from the form widgets: the type choices and the selected target.
+    assert captured_queries(6) - captured_queries(1) == 2 * 5
+
+
 def test_create_entity_with_outgoing_relations(staff_author_client):
     category, relation_type = EntityCategoryFactory(), RelationTypeFactory()
     first, second = EntityFactory(), EntityFactory()
@@ -424,7 +439,9 @@ def test_duplicate_rows_are_refused_when_creating_an_entity(staff_author_client)
     )
 
     assert response.status_code == 200
-    assert inline_errors(response)
+    errors = inline_errors(response)
+    assert "Cette relation existe déjà entre ces deux fiches." in errors
+    assert not any("relation_type" in error for error in errors)
     assert not Entity.objects.filter(name="Fiche fictive").exists()
     assert not EntityRelation.objects.exists()
 

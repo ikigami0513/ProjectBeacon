@@ -641,9 +641,9 @@ def test_self_relation_is_refused_in_french():
     with pytest.raises(ValidationError) as excinfo:
         relation.full_clean()
 
-    assert excinfo.value.message_dict["target"] == [
-        "Une fiche ne peut pas être reliée à elle-même."
-    ]
+    (error,) = excinfo.value.error_dict["target"]
+    assert error.messages == ["Une fiche ne peut pas être reliée à elle-même."]
+    assert error.code == "self_relation"
 
 
 def test_empty_source_and_target_are_not_a_self_relation():

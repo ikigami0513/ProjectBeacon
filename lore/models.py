@@ -321,6 +321,9 @@ class Entity(models.Model):
             raise ValidationError(errors)
 
 
+DUPLICATE_RELATION_MESSAGE = "Cette relation existe déjà entre ces deux fiches."
+
+
 class EntityRelation(models.Model):
     """Typed edge of the entity graph, read as ``relation_type.name`` from the source.
 
@@ -358,7 +361,7 @@ class EntityRelation(models.Model):
             models.UniqueConstraint(
                 fields=["source", "relation_type", "target"],
                 name="lore_entityrelation_unique_source_type_target",
-                violation_error_message="Cette relation existe déjà entre ces deux fiches.",
+                violation_error_message=DUPLICATE_RELATION_MESSAGE,
             )
         ]
 
@@ -370,6 +373,11 @@ class EntityRelation(models.Model):
         super().clean()
         # Both ids are ``None`` while the fields are still empty: that is not a self-relation.
         if self.source_id is not None and self.source_id == self.target_id:
+            # The code goes on the inner error: Django ignores it on a dict of messages.
             raise ValidationError(
-                {"target": "Une fiche ne peut pas être reliée à elle-même."}, code="self_relation"
+                {
+                    "target": ValidationError(
+                        "Une fiche ne peut pas être reliée à elle-même.", code="self_relation"
+                    )
+                }
             )
